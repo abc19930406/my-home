@@ -1,3 +1,6 @@
+# 匯入用的個人資料(Google 地圖收藏等)，repo 為公開，一律不入版控
+*.csv
+
 # build output
 dist/
 

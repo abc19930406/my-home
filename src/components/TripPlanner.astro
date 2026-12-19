@@ -1,6 +1,7 @@
 ---
 export const prerender = true;
 import { supabase } from '../lib/supabase-client';
+import { fetchAllRows } from '../lib/fetch-all';
 import '../styles/travel.css';
 
 // 1. Build Time: 靜態抓取所有行程與景點資料，確保極速載入
@@ -19,11 +20,8 @@ try {
     initialTrips = tripsData;
   }
 
-  // 抓取景點列表
-  const { data: spotsData, error: spotsError } = await supabase
-    .from('spots')
-    .select('*')
-    .order('created_at', { ascending: false });
+  // 抓取景點列表(分頁讀完，超過 1000 筆不會漏)
+  const { data: spotsData, error: spotsError } = await fetchAllRows(supabase, 'spots');
 
   if (!spotsError && spotsData) {
     initialSpots = spotsData;
@@ -911,6 +909,7 @@ const initialCountryTrips = initialCountryId
 <!-- IIFE 客戶端互動與 Supabase 連線邏輯 -->
 <script>
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
+  import { fetchAllRows } from '../lib/fetch-all';
 
   const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
 
@@ -1263,6 +1262,8 @@ const initialCountryTrips = initialCountryId
       spotTypesCache.forEach(type => {
         html += `<button class="filter-btn ${selectedCategoryFilter === type.id ? 'active' : ''}" data-category="${type.id}">${type.name}</button>`;
       });
+      // 類型為空的景點(例如整批匯入時對不到類型)
+      html += `<button class="filter-btn ${selectedCategoryFilter === 'none' ? 'active' : ''}" data-category="none">未分類</button>`;
       catGroup.innerHTML = html;
       
       renderSubcategoryFilters();
@@ -1301,6 +1302,7 @@ const initialCountryTrips = initialCountryId
       spotTypesCache.forEach(type => {
         html += `<option value="${type.id}">${type.emoji} ${type.name}</option>`;
       });
+      html += '<option value="">未分類</option>';
       select.innerHTML = html;
       if (val) select.value = val;
       
@@ -1993,7 +1995,9 @@ const initialCountryTrips = initialCountryId
       filtered = filtered.filter(spot => spot.status === selectedStatusFilter);
 
       // 類型篩選 (全部 / 景點 / 飲食 / 購物 / 住宿)
-      if (selectedCategoryFilter !== 'all') {
+      if (selectedCategoryFilter === 'none') {
+        filtered = filtered.filter(spot => !spot.spot_type_id);
+      } else if (selectedCategoryFilter !== 'all') {
         filtered = filtered.filter(spot => spot.spot_type_id === selectedCategoryFilter);
       }
 
@@ -2287,7 +2291,7 @@ const initialCountryTrips = initialCountryId
     async function initAuthAndData() {
       // 1. 先從資料庫拉取最新資料 (確保資料一致性)
       const { data: trips } = await supabase.from('trips').select('*').order('created_at', { ascending: true });
-      const { data: spots } = await supabase.from('spots').select('*').order('created_at', { ascending: false });
+      const { data: spots } = await fetchAllRows(supabase, 'spots');
       const { data: spotTypes } = await supabase.from('spot_types').select('*').order('created_at', { ascending: true });
       const { data: spotSubtypes } = await supabase.from('spot_subtypes').select('*').order('created_at', { ascending: true });
       const { data: countries } = await supabase.from('countries').select('*').order('sort_order', { ascending: true });
@@ -4396,7 +4400,8 @@ const initialCountryTrips = initialCountryId
 
         // 帶入欄位值
         document.getElementById('spot-name').value = spot.name || '';
-        spotCategorySelect.value = spot.spot_type_id || (spotTypesCache.length > 0 ? spotTypesCache[0].id : '');
+        // 類型為空就顯示「未分類」，不自動預選第一個類型
+        spotCategorySelect.value = spot.spot_type_id || '';
         
         renderSpotSubcategoryOptions();
         const spotSubtypeSelect = document.getElementById('spot-subtype');
@@ -4439,7 +4444,7 @@ const initialCountryTrips = initialCountryId
         const placeId = document.getElementById('form-spot-place-id').value || null;
         const nameEl = document.getElementById('spot-name');
         const name = nameEl.value.trim();
-        const spotTypeId = spotCategorySelect.value;
+        const spotTypeId = spotCategorySelect.value || null;
         const spotSubtypeSelect = document.getElementById('spot-subtype');
         const spotSubtypeId = (spotSubtypeSelect && spotSubtypeSelect.value) ? spotSubtypeSelect.value : null;
         const address = spotAddressInput.value.trim();
