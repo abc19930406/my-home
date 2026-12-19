@@ -31,7 +31,8 @@ export const POST: APIRoute = async ({ request }) => {
   const adminEmail =
     import.meta.env.ADMIN_EMAIL || import.meta.env.PUBLIC_ADMIN_EMAIL || '';
   const anthropicApiKey = import.meta.env.ANTHROPIC_API_KEY ?? '';
-  const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
+  // 伺服器專用金鑰(只限 Geocoding API)。網頁用的 PUBLIC_GOOGLE_MAPS_KEY 限制了網站來源,伺服器端呼叫會被拒
+  const mapsKey = import.meta.env.GOOGLE_MAPS_SERVER_KEY ?? '';
 
   const authHeader = request.headers.get('authorization') ?? '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
@@ -496,15 +497,23 @@ async function executeTool(name: string, input: any, ctx: ToolCtx): Promise<{ su
 }
 
 async function geocodeAddress(address: string, mapsKey: string): Promise<{ lat: number; lng: number; place_id: string } | null> {
-  if (!mapsKey) return null;
+  if (!mapsKey) {
+    console.error('[geocode] GOOGLE_MAPS_SERVER_KEY 未設定');
+    return null;
+  }
   try {
     const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${mapsKey}`;
     const res = await fetch(url);
     const data = await res.json();
-    if (data.status !== 'OK' || !data.results?.[0]) return null;
+    if (data.status !== 'OK' || !data.results?.[0]) {
+      // 只記錄 Google 回傳的狀態與原因;url 含金鑰,不可寫入 log
+      console.error('[geocode] 失敗:', data.status, data.error_message ?? '');
+      return null;
+    }
     const r = data.results[0];
     return { lat: r.geometry.location.lat, lng: r.geometry.location.lng, place_id: r.place_id };
-  } catch {
+  } catch (err) {
+    console.error('[geocode] 請求失敗:', err instanceof Error ? err.name : 'unknown');
     return null;
   }
 }
