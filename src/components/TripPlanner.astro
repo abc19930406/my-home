@@ -909,6 +909,7 @@ const initialCountryTrips = initialCountryId
 <!-- IIFE 客戶端互動與 Supabase 連線邏輯 -->
 <script>
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
+  import { escapeHtml } from '../lib/escape-html';
   import { fetchAllRows } from '../lib/fetch-all';
 
   const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
@@ -1107,18 +1108,6 @@ const initialCountryTrips = initialCountryId
     let searchMarkers = []; // 頂部搜尋的標記
     let openInfoWindow = null; // 指向當前開啟的氣泡視窗
     let openAddSpotModal = null; // 全域新增景點 Modal 控制器
-
-    // Helper: 把純文字轉成安全的 HTML 字串(轉義 < > & 等字元)，不影響換行字元(\n 原樣保留，
-    // 顯示端搭配 CSS white-space: pre-wrap 呈現)。額外手動轉義引號：div.innerHTML 序列化
-    // 元素「內容」時不會轉義引號(內容脈絡下引號不是特殊字元)，但這個函式也會被用在屬性值
-    // (例如 alt="..."、data-search-text="...")——引號不轉義的話，欄位值裡的一個雙引號就能
-    // 跳出屬性、接上新的屬性(例如注入 onerror=...)，屬性注入風險跟元素內容注入一樣真實。
-    // 轉義成 HTML 實體在內容脈絡下同樣完全安全，統一處理不必為兩種脈絡各寫一份。
-    function escapeHtml(str) {
-      const div = document.createElement('div');
-      div.textContent = str;
-      return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
 
     // Helper: 將網址轉為超連結。先轉義整段文字，再只把「已轉義後」文字裡的網址部分包成 <a>，
     // 確保使用者輸入的任何 HTML 標籤(例如 <script>)一律當純文字顯示，不會被當標籤解析執行——

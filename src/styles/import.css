@@ -1,0 +1,39 @@
+/* 景點匯入頁(/import)。列表由 JS 產生，不能用 Astro scoped style；一律 imp- 前綴避免影響其他頁面 */
+.imp-page { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem 6rem; color: #F5E6CC; }
+.imp-page h1 { font-size: 1.3rem; font-weight: 500; }
+.imp-page h2 { font-size: 1rem; font-weight: 500; }
+.imp-page ul { padding-left: 1.2rem; }
+.imp-page li { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.imp-page summary { cursor: pointer; }
+.imp-muted { color: #A08060; font-size: 0.85rem; }
+.imp-warn { color: #E8A06A; font-size: 0.9rem; }
+.imp-link { color: #C4956A; font-size: 0.8rem; }
+.imp-card { background: #3A2818; border: 1px solid #4A3525; border-radius: 10px; padding: 1rem; margin: 0 0 1rem; }
+.imp-card[hidden], .imp-rows[hidden], .imp-bar[hidden] { display: none; }
+.imp-actions, .imp-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.imp-actions { margin-top: 0.75rem; }
+.imp-group-head strong { min-width: 5rem; }
+.imp-btn {
+  background: transparent; border: 1px solid #4A3525; border-radius: 6px; color: #F5E6CC;
+  font-family: inherit; font-size: 0.85rem; padding: 0.35rem 0.8rem; cursor: pointer;
+}
+.imp-btn:hover { border-color: #C4956A; }
+.imp-btn:disabled { opacity: 0.45; cursor: default; }
+.imp-btn-primary { background: rgba(196, 149, 106, 0.2); border-color: #C4956A; }
+.imp-page select, .imp-page input[type='file'] { font-family: inherit; max-width: 100%; }
+.imp-page select { background: #2C1E14; color: #F5E6CC; border: 1px solid #4A3525; border-radius: 6px; padding: 0.3rem; }
+.imp-rows { margin-top: 0.75rem; }
+.imp-row { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.6rem 0; border-top: 1px solid #4A3525; }
+.imp-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.imp-note { font-size: 0.85rem; white-space: pre-wrap; }
+.imp-badge { display: inline-block; border: 1px solid #4A3525; border-radius: 4px; padding: 0 0.35rem; font-size: 0.75rem; color: #A08060; }
+.imp-badge-warn { border-color: #E8A06A; color: #E8A06A; }
+.imp-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center;
+  align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: #2C1E14; border-top: 1px solid #4A3525;
+  font-size: 0.9rem;
+}
+@media (max-width: 520px) {
+  .imp-row { flex-wrap: wrap; }
+  .imp-row select { margin-left: 1.9rem; }
+}

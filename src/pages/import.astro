@@ -1,0 +1,521 @@
+---
+export const prerender = true;
+import Layout from '../layouts/Layout.astro';
+import '../styles/import.css';
+---
+
+<Layout title="景點匯入">
+  <div class="imp-page" id="imp-content" style="display: none;">
+    <header class="imp-header">
+      <a href="/admin" class="imp-link">← 回管理頁</a>
+      <h1>匯入 Google 地圖收藏</h1>
+      <p class="imp-muted">
+        CSV 只在這個瀏覽器讀取，不會上傳或儲存到網站。地圖網址會送給 Google 查詢地點；查詢結果暫存在本瀏覽器 30 天，避免重複查詢。
+      </p>
+    </header>
+
+    <section class="imp-card">
+      <label class="imp-muted" for="imp-file">選擇 Takeout 匯出的 CSV</label>
+      <input type="file" id="imp-file" accept=".csv,text/csv" />
+      <div class="imp-actions">
+        <button type="button" id="imp-start" class="imp-btn imp-btn-primary">開始查詢</button>
+        <button type="button" id="imp-clear-cache" class="imp-btn">清除查詢暫存</button>
+      </div>
+      <p id="imp-progress" class="imp-muted" role="status"></p>
+    </section>
+
+    <section id="imp-summary" class="imp-card" hidden></section>
+    <div id="imp-groups"></div>
+    <section id="imp-others"></section>
+
+    <div id="imp-bar" class="imp-bar" hidden>
+      <span id="imp-count"></span>
+      <button type="button" id="imp-run" class="imp-btn imp-btn-primary">匯入勾選的景點</button>
+    </div>
+
+    <section id="imp-result" class="imp-card" hidden></section>
+  </div>
+</Layout>
+
+<script>
+  import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
+  import { fetchAllRows } from '../lib/fetch-all';
+  import { escapeHtml } from '../lib/escape-html';
+  import { readSavedPlaces, isSearchUrl, matchType, findNearbyDuplicate, normalizePrefecture } from '../lib/spot-import';
+
+  const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
+  const CACHE_KEY = 'spotImportCache.v1';
+  const CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
+  const RESOLVE_URL = 'https://mapstools.googleapis.com/v1:resolveMapsUrls';
+
+  (async () => {
+    const supabase: any = getSupabaseBrowserClient();
+
+    // 管理員檢查比照 admin.astro：內容預設 display:none，通過才顯示
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      window.location.href = '/login?from=/import';
+      return;
+    }
+    const adminEmail = (import.meta.env.PUBLIC_ADMIN_EMAIL || '').toLowerCase();
+    if (!adminEmail || (session.user?.email || '').toLowerCase() !== adminEmail) {
+      alert('僅管理員可使用匯入頁面');
+      window.location.href = '/';
+      return;
+    }
+
+    const $ = (id: string) => document.getElementById(id) as any;
+    $('imp-content').style.display = 'block';
+
+    let rows: any[] = [];
+    let trips: any[] = [];
+    let allTrips: any[] = [];
+    let groupTrip: Record<string, string> = {};
+    let skipped = { exists: 0, fileDup: 0, nonJapan: 0 };
+    let busy = false;
+
+    window.addEventListener('beforeunload', (e) => {
+      if (busy) e.preventDefault();
+    });
+
+    const progress = (text: string) => { $('imp-progress').textContent = text; };
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    // ---- 查詢暫存 ----
+    function loadCache(): { ids: Record<string, any>; details: Record<string, any> } {
+      const empty = { ids: {}, details: {} } as any;
+      try {
+        const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+        if (!c) return empty;
+        for (const bucket of ['ids', 'details']) {
+          for (const [k, v] of Object.entries<any>(c[bucket] || {})) {
+            if (Date.now() - v.t < CACHE_TTL) empty[bucket][k] = v;
+          }
+        }
+      } catch {}
+      return empty;
+    }
+    function saveCache(cache: any) {
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch {}
+    }
+    const urlKey = (url: string) => url.match(/1s0x[0-9a-f]+:0x[0-9a-f]+/i)?.[0] ?? url;
+
+    // ---- Google ----
+    function loadPlaces(): Promise<any> {
+      const w = window as any;
+      const ready = w.google?.maps ? Promise.resolve() : new Promise<void>((resolve, reject) => {
+        w.__googleMapsReady = () => resolve();
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${mapsKey}&loading=async&callback=__googleMapsReady`;
+        script.onerror = () => reject(new Error('Google 地圖載入失敗'));
+        document.head.appendChild(script);
+      });
+      return ready.then(() => w.google.maps.importLibrary('places'));
+    }
+
+    async function retry<T>(task: () => Promise<T>, times = 4): Promise<T> {
+      for (let i = 0; ; i++) {
+        try {
+          return await task();
+        } catch (err: any) {
+          if (err?.fatal || i >= times - 1) throw err;
+          await sleep(1000 * 2 ** i);
+        }
+      }
+    }
+
+    async function resolveUrls(urls: string[]): Promise<(string | null)[]> {
+      return retry(async () => {
+        const res = await fetch(RESOLVE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': mapsKey },
+          body: JSON.stringify({ urls }),
+        });
+        if (!res.ok) {
+          const err: any = new Error(`網址轉換失敗(HTTP ${res.status})`);
+          err.fatal = res.status === 403 || res.status === 400;
+          throw err;
+        }
+        const json = await res.json();
+        return urls.map((_, i) => json.entities?.[i]?.place?.split('/').pop() || null);
+      });
+    }
+
+    async function fetchDetail(Place: any, placeId: string) {
+      return retry(async () => {
+        const place = new Place({ id: placeId, requestedLanguage: 'zh-TW' });
+        await place.fetchFields({ fields: ['location', 'formattedAddress', 'addressComponents', 'types'] });
+        const comps: any[] = place.addressComponents || [];
+        const part = (type: string) => comps.find((c) => c.types.includes(type));
+        return {
+          t: Date.now(),
+          lat: place.location?.lat() ?? null,
+          lng: place.location?.lng() ?? null,
+          address: place.formattedAddress || '',
+          country: part('country')?.shortText || '',
+          pref: part('administrative_area_level_1')?.longText || '',
+          types: place.types || [],
+        };
+      }, 3);
+    }
+
+    async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void>) {
+      let next = 0;
+      await Promise.all(Array.from({ length: size }, async () => {
+        while (next < items.length) await work(items[next++]);
+      }));
+    }
+
+    // ---- 查詢流程 ----
+    async function runLookup() {
+      const file = $('imp-file').files?.[0];
+      if (!file) return alert('請先選擇 CSV 檔案');
+      busy = true;
+      $('imp-start').disabled = true;
+      for (const id of ['imp-summary', 'imp-bar', 'imp-result']) $(id).hidden = true;
+      $('imp-groups').innerHTML = '';
+      $('imp-others').innerHTML = '';
+      try {
+        const places = readSavedPlaces(await file.text());
+        if (places.length === 0) throw new Error('檔案裡沒有任何地點');
+
+        progress('讀取網站現有資料…');
+        const [spotRes, tripRes, countryRes, typeRes, subRes] = await Promise.all([
+          fetchAllRows(supabase, 'spots', { columns: 'id, name, place_id, lat, lng, trip_id' }),
+          supabase.from('trips').select('*').order('created_at', { ascending: true }),
+          supabase.from('countries').select('*'),
+          supabase.from('spot_types').select('*'),
+          supabase.from('spot_subtypes').select('*'),
+        ]);
+        for (const r of [spotRes, tripRes, countryRes, typeRes, subRes]) if (r.error) throw r.error;
+        const existing: any[] = spotRes.data!;
+        const byPlaceId = new Map(existing.filter((s) => s.place_id).map((s) => [s.place_id, s]));
+        const japan = countryRes.data.find((c: any) => c.name === '日本') || countryRes.data.find((c: any) => c.is_default);
+        allTrips = tripRes.data;
+        trips = allTrips.filter((t) => t.country_id === japan?.id);
+
+        const Place = (await loadPlaces()).Place;
+        const cache = loadCache();
+        rows = places.map((p) => ({ ...p, placeId: null, uncertain: isSearchUrl(p.url) }));
+
+        // 1. 網址 → place_id
+        const pending = rows.filter((r) => !cache.ids[urlKey(r.url)]);
+        for (let i = 0; i < pending.length; i += 20) {
+          progress(`轉換網址 ${Math.min(i + 20, pending.length)} / ${pending.length}`);
+          const batch = pending.slice(i, i + 20);
+          const ids = await resolveUrls(batch.map((r) => r.url));
+          batch.forEach((r, j) => { if (ids[j]) cache.ids[urlKey(r.url)] = { id: ids[j], t: Date.now() }; });
+          saveCache(cache);
+        }
+        // 轉不出來的改用名稱搜尋，一律標「可能對錯」
+        const unresolved = rows.filter((r) => !cache.ids[urlKey(r.url)] && r.title);
+        for (let i = 0; i < unresolved.length; i++) {
+          progress(`名稱搜尋 ${i + 1} / ${unresolved.length}`);
+          const r = unresolved[i];
+          try {
+            const { places: found } = await Place.searchByText({ textQuery: r.title, fields: ['id'], maxResultCount: 1, language: 'zh-TW' });
+            if (found?.[0]?.id) cache.ids[urlKey(r.url)] = { id: found[0].id, t: Date.now(), fallback: true };
+          } catch {}
+        }
+        saveCache(cache);
+        rows.forEach((r) => {
+          const hit = cache.ids[urlKey(r.url)];
+          if (!hit) return;
+          r.placeId = hit.id;
+          r.uncertain = r.uncertain || !!hit.fallback;
+        });
+
+        // 2. 檔案內重複、網站已存在
+        skipped = { exists: 0, fileDup: 0, nonJapan: 0 };
+        const notFound = rows.filter((r) => !r.placeId);
+        const seen = new Set<string>();
+        const exists: any[] = [];
+        const fresh: any[] = [];
+        for (const r of rows) {
+          if (!r.placeId) continue;
+          if (seen.has(r.placeId)) { skipped.fileDup++; continue; }
+          seen.add(r.placeId);
+          const spot = byPlaceId.get(r.placeId);
+          if (spot) exists.push({ ...r, spot });
+          else fresh.push(r);
+        }
+        skipped.exists = exists.length;
+
+        // 3. 地點詳情
+        let done = 0;
+        const failed: any[] = [];
+        await pool(fresh, 6, async (r) => {
+          try {
+            if (!cache.details[r.placeId]) cache.details[r.placeId] = await fetchDetail(Place, r.placeId);
+            r.detail = cache.details[r.placeId];
+          } catch (err) {
+            console.warn('地點詳情查詢失敗', err);
+            failed.push(r);
+          }
+          done++;
+          progress(`查詢地點 ${done} / ${fresh.length}`);
+          if (done % 50 === 0) saveCache(cache);
+        });
+        saveCache(cache);
+
+        // 4. 只留日本、套類型、比對附近景點
+        const typeByName = new Map(typeRes.data.map((t: any) => [t.name, t]));
+        const japanRows: any[] = [];
+        const nonJapan: any[] = [];
+        for (const r of fresh) {
+          if (!r.detail) continue;
+          if (r.detail.country !== 'JP' || r.detail.lat == null) { nonJapan.push(r); continue; }
+          const match = matchType(r.detail.types);
+          const type: any = match && typeByName.get(match.type);
+          const sub = type && match?.sub ? subRes.data.find((s: any) => s.spot_type_id === type.id && s.name === match.sub) : null;
+          r.typeId = type?.id ?? null;
+          r.subId = sub?.id ?? null;
+          r.typeLabel = type ? `${type.name}${sub ? ' / ' + sub.name : ''}` : '未分類';
+          r.name = r.title || r.detail.address;
+          r.pref = normalizePrefecture(r.detail.pref);
+          r.dup = findNearbyDuplicate({ name: r.name, lat: r.detail.lat, lng: r.detail.lng }, existing);
+          r.checked = !r.dup && !r.uncertain;
+          r.trip = '';
+          japanRows.push(r);
+        }
+        skipped.nonJapan = nonJapan.length;
+        rows = japanRows;
+        groupTrip = {};
+
+        renderSummary(places.length, notFound, failed);
+        renderGroups();
+        renderOthers(exists, notFound, failed, nonJapan);
+        progress('查詢完成，尚未寫入任何資料。');
+      } catch (err: any) {
+        console.error(err);
+        progress('查詢中斷：' + (err?.message || err) + '（已查到的結果有暫存，可再按一次開始查詢）');
+      } finally {
+        busy = false;
+        $('imp-start').disabled = false;
+      }
+    }
+
+    // ---- 畫面 ----
+    const tripName = (id: string) => allTrips.find((t) => t.id === id)?.name || '（沒有行程）';
+    const mapLink = (r: any, label: string) =>
+      `<a class="imp-link" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.title)}&query_place_id=${encodeURIComponent(r.placeId)}">${label}</a>`;
+
+    function renderSummary(total: number, notFound: any[], failed: any[]) {
+      $('imp-summary').hidden = false;
+      $('imp-summary').innerHTML = `
+        <p>檔案共 <strong>${total}</strong> 筆；日本新景點 <strong>${rows.length}</strong> 筆</p>
+        <p class="imp-muted">略過：非日本 ${skipped.nonJapan}、已存在 ${skipped.exists}、檔案內重複 ${skipped.fileDup}；找不到地點 ${notFound.length}、查詢失敗 ${failed.length}</p>
+        ${trips.length === 0 ? '<p class="imp-warn">目前沒有日本行程，請先到行程頁新增。</p>' : ''}
+        ${failed.length ? '<p class="imp-warn">有查詢失敗的項目，再按一次「開始查詢」只會重查失敗的部分。</p>' : ''}`;
+    }
+
+    const tripOptions = (selected: string, first: string) =>
+      `<option value="">${first}</option>` +
+      trips.map((t) => `<option value="${escapeHtml(t.id)}" ${t.id === selected ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('');
+
+    const groups = () => {
+      const map = new Map<string, any[]>();
+      rows.forEach((r) => map.set(r.pref, [...(map.get(r.pref) || []), r]));
+      return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
+    };
+
+    function renderGroups() {
+      $('imp-groups').innerHTML = groups().map(([pref, list], g) => {
+        const flagged = list.filter((r) => r.dup || r.uncertain).length;
+        return `
+          <section class="imp-card imp-group" data-g="${g}">
+            <div class="imp-group-head">
+              <strong>${escapeHtml(pref)}</strong>
+              <span class="imp-muted">${list.length} 筆${flagged ? `，需確認 ${flagged}` : ''}</span>
+              <select class="imp-group-trip" aria-label="整組指定行程">${tripOptions('', '暫不匯入')}</select>
+              <button type="button" class="imp-btn imp-all" title="需確認的項目(可能重複、可能對錯)請逐筆勾選">全選(需確認除外)</button>
+              <button type="button" class="imp-btn imp-none">全不選</button>
+              <button type="button" class="imp-btn imp-toggle">展開</button>
+            </div>
+            <div class="imp-rows" hidden></div>
+          </section>`;
+      }).join('');
+      updateCount();
+    }
+
+    function renderRows(section: HTMLElement) {
+      const [, list] = groups()[Number(section.dataset.g)];
+      section.querySelector('.imp-rows')!.innerHTML = list.map((r) => {
+        const i = rows.indexOf(r);
+        const badges = [
+          r.imported ? '<span class="imp-badge">已匯入</span>' : '',
+          r.uncertain ? '<span class="imp-badge imp-badge-warn">可能對錯</span>' : '',
+          r.dup ? `<span class="imp-badge imp-badge-warn">可能重複：${escapeHtml(r.dup.spot.name)}（${Math.round(r.dup.meters)}m，${escapeHtml(tripName(r.dup.spot.trip_id))}）</span>` : '',
+        ].join('');
+        const own = `<option value="">跟隨本組</option><option value="none" ${r.trip === 'none' ? 'selected' : ''}>暫不匯入</option>` +
+          trips.map((t) => `<option value="${escapeHtml(t.id)}" ${t.id === r.trip ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('');
+        return `
+          <div class="imp-row" data-i="${i}">
+            <input type="checkbox" class="imp-check" aria-label="勾選" ${r.checked && !r.imported ? 'checked' : ''} ${r.imported ? 'disabled' : ''} />
+            <div class="imp-info">
+              <div>${escapeHtml(r.name)} <span class="imp-muted">${escapeHtml(r.typeLabel)}</span> ${badges}</div>
+              <div class="imp-muted">${escapeHtml(r.detail.address)}</div>
+              ${r.note ? `<div class="imp-note">${escapeHtml(r.note)}</div>` : ''}
+              <div>${mapLink(r, '在 Google 地圖開啟')}</div>
+            </div>
+            <select class="imp-row-trip" aria-label="個別指定行程" ${r.imported ? 'disabled' : ''}>${own}</select>
+          </div>`;
+      }).join('');
+    }
+
+    function renderOthers(exists: any[], notFound: any[], failed: any[], nonJapan: any[]) {
+      const block = (title: string, items: string[]) =>
+        items.length ? `<details class="imp-card"><summary>${title}（${items.length}）</summary><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul></details>` : '';
+      $('imp-others').innerHTML =
+        block('已存在，不會重複寫入', exists.map((r) => `${escapeHtml(r.title)} <span class="imp-muted">→ ${escapeHtml(r.spot.name)}（${escapeHtml(tripName(r.spot.trip_id))}）</span>`)) +
+        block('找不到地點', notFound.map((r) => escapeHtml(r.title || r.url))) +
+        block('查詢失敗', failed.map((r) => escapeHtml(r.title || r.url))) +
+        block('非日本，略過', nonJapan.map((r) => `${escapeHtml(r.title)} <span class="imp-muted">${escapeHtml(r.detail.country || '查不到國家')}</span>`));
+    }
+
+    const effectiveTrip = (r: any) => (r.trip === 'none' ? '' : r.trip || groupTrip[r.pref] || '');
+    const targets = () => rows.filter((r) => r.checked && !r.imported && effectiveTrip(r));
+
+    function updateCount() {
+      const list = targets();
+      const byTrip = new Map<string, number>();
+      list.forEach((r) => byTrip.set(effectiveTrip(r), (byTrip.get(effectiveTrip(r)) || 0) + 1));
+      $('imp-bar').hidden = rows.length === 0;
+      $('imp-count').textContent = `將匯入 ${list.length} 筆` +
+        (list.length ? `（${[...byTrip].map(([id, n]) => `${tripName(id)} ${n}`).join('、')}）` : '');
+      $('imp-run').disabled = list.length === 0;
+    }
+
+    $('imp-groups').addEventListener('click', (e: any) => {
+      const section = e.target.closest('.imp-group') as HTMLElement | null;
+      const button = e.target.closest('button');
+      if (!section || !button) return;
+      const [, list] = groups()[Number(section.dataset.g)];
+      const box = section.querySelector('.imp-rows') as HTMLElement;
+      if (button.classList.contains('imp-toggle')) {
+        box.hidden = !box.hidden;
+        button.textContent = box.hidden ? '展開' : '收合';
+        if (!box.hidden) renderRows(section);
+        return;
+      }
+      const checked = button.classList.contains('imp-all');
+      // 全選不勾「可能重複/可能對錯」，這些要逐筆決定
+      list.forEach((r) => { if (!r.imported) r.checked = checked && !r.dup && !r.uncertain; });
+      if (!box.hidden) renderRows(section);
+      updateCount();
+    });
+
+    $('imp-groups').addEventListener('change', (e: any) => {
+      const section = e.target.closest('.imp-group') as HTMLElement | null;
+      if (!section) return;
+      const [pref] = groups()[Number(section.dataset.g)];
+      const row = rows[Number(e.target.closest('.imp-row')?.dataset.i)];
+      if (e.target.classList.contains('imp-group-trip')) groupTrip[pref] = e.target.value;
+      else if (row && e.target.classList.contains('imp-check')) row.checked = e.target.checked;
+      else if (row && e.target.classList.contains('imp-row-trip')) row.trip = e.target.value;
+      updateCount();
+    });
+
+    // ---- 寫入 ----
+    async function runImport() {
+      const list = targets();
+      if (!list.length) return;
+      if (!confirm(`即將寫入 ${list.length} 筆景點。請確認已完成 spots 資料表備份。\n確定要匯入嗎？`)) return;
+      busy = true;
+      $('imp-run').disabled = true;
+      $('imp-start').disabled = true;
+
+      const written: any[] = [];
+      const failures: { row: any; reason: string }[] = [];
+      let alreadyThere = 0;
+      let aborted = '';
+      try {
+        // 寫入前重新比對一次，避免另一個分頁或前一次中斷已寫入造成重複
+        const fresh = await fetchAllRows(supabase, 'spots', { columns: 'id, place_id' });
+        if (fresh.error) throw fresh.error;
+        const have = new Set(fresh.data!.map((s) => s.place_id).filter(Boolean));
+        const queue = list.filter((r) => {
+          if (!have.has(r.placeId)) return true;
+          alreadyThere++;
+          r.imported = true;
+          return false;
+        });
+
+        const payload = (r: any) => ({
+          trip_id: effectiveTrip(r), name: r.name, place_id: r.placeId,
+          spot_type_id: r.typeId, spot_subtype_id: r.subId,
+          address: r.detail.address, lat: r.detail.lat, lng: r.detail.lng,
+          open_hours: '', price: '', note: r.note, status: 'want', rating: null, images: [],
+        });
+        const ok = (r: any) => { written.push({ row: r, trip: effectiveTrip(r) }); r.imported = true; };
+
+        for (let i = 0; i < queue.length && !aborted; i += 50) {
+          const chunk = queue.slice(i, i + 50);
+          progress(`寫入中 ${i + chunk.length} / ${queue.length}`);
+          const { data, error } = await supabase.from('spots').insert(chunk.map(payload)).select('id, place_id');
+          if (!error) {
+            const got = new Set((data || []).map((s: any) => s.place_id));
+            chunk.forEach((r) => (got.has(r.placeId) ? ok(r) : failures.push({ row: r, reason: '資料庫沒有回傳寫入結果（可能是權限不足）' })));
+            continue;
+          }
+          // 整批失敗：先查哪些其實已寫入(例如回應遺失)，其餘逐筆寫入找出原因
+          const check = await supabase.from('spots').select('place_id').in('place_id', chunk.map((r) => r.placeId));
+          if (check.error) {
+            aborted = `無法確認寫入狀態：${check.error.message}`;
+            chunk.forEach((r) => failures.push({ row: r, reason: '狀態不明，請重新查詢比對' }));
+            break;
+          }
+          const landed = new Set(check.data.map((s: any) => s.place_id));
+          let chunkOk = 0;
+          for (const r of chunk) {
+            if (landed.has(r.placeId)) { ok(r); chunkOk++; continue; }
+            const one = await supabase.from('spots').insert([payload(r)]).select('id');
+            if (one.error || !one.data?.length) failures.push({ row: r, reason: one.error?.message || '沒有寫入任何資料' });
+            else { ok(r); chunkOk++; }
+          }
+          if (chunkOk === 0) aborted = `整批 ${chunk.length} 筆都寫入失敗，已停止`;
+        }
+      } catch (err: any) {
+        aborted = err?.message || String(err);
+      } finally {
+        busy = false;
+        $('imp-start').disabled = false;
+      }
+
+      renderResult(list.length, written, failures, alreadyThere, aborted);
+      document.querySelectorAll<HTMLElement>('.imp-group').forEach((s) => {
+        if (!(s.querySelector('.imp-rows') as HTMLElement).hidden) renderRows(s);
+      });
+      updateCount();
+      progress('匯入結束。');
+
+      if (written.length) {
+        const { data: { session: s } } = await supabase.auth.getSession();
+        if (s) fetch('/api/trigger-deploy', { method: 'POST', headers: { Authorization: 'Bearer ' + s.access_token } }).catch(() => {});
+      }
+    }
+
+    function renderResult(total: number, written: any[], failures: any[], alreadyThere: number, aborted: string) {
+      const notAttempted = total - written.length - failures.length - alreadyThere;
+      const unselected = rows.filter((r) => !r.imported && (!r.checked || !effectiveTrip(r))).length;
+      const byTrip = new Map<string, any[]>();
+      written.forEach((w) => byTrip.set(w.trip, [...(byTrip.get(w.trip) || []), w.row]));
+      $('imp-result').hidden = false;
+      $('imp-result').innerHTML = `
+        <h2>匯入結果</h2>
+        <p>成功 <strong>${written.length}</strong>、失敗 <strong>${failures.length}</strong>${notAttempted ? `、未嘗試 <strong>${notAttempted}</strong>` : ''}</p>
+        <p class="imp-muted">略過：非日本 ${skipped.nonJapan}、已存在 ${skipped.exists + alreadyThere}、檔案內重複 ${skipped.fileDup}、未勾選或暫不匯入 ${unselected}</p>
+        ${aborted ? `<p class="imp-warn">${escapeHtml(aborted)}</p>` : ''}
+        ${failures.length ? `<details open><summary>失敗清單</summary><ul>${failures.map((f) => `<li>${escapeHtml(f.row.name)}：${escapeHtml(f.reason)}</li>`).join('')}</ul></details>` : ''}
+        ${[...byTrip].map(([id, list]) => `<details><summary>已寫入 ${escapeHtml(tripName(id))}（${list.length}）</summary><ul>${list.map((r) => `<li>${escapeHtml(r.name)}</li>`).join('')}</ul></details>`).join('')}`;
+      $('imp-result').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    $('imp-start').addEventListener('click', runLookup);
+    $('imp-run').addEventListener('click', runImport);
+    $('imp-clear-cache').addEventListener('click', () => {
+      try { localStorage.removeItem(CACHE_KEY); } catch {}
+      progress('已清除查詢暫存。');
+    });
+  })();
+</script>
