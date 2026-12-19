@@ -47,6 +47,7 @@ my-home/
 │   │   │   └── index.astro      # 語錄收藏（prerender = true）
 │   │   ├── polaroid.astro       # 底片日記（prerender = true）
 │   │   ├── ledger.astro         # 記帳系統（prerender = true）
+│   │   ├── import.astro         # Google 地圖收藏整批匯入（管理員專用，prerender = true）
 │   │   ├── trip.astro           # 🆕 整合頁面（行程+收藏+AI），Supabase 單一入口
 │   │   └── api/
 │   │       ├── explore.ts       # 探索日本 Serverless（prerender = false）
@@ -105,6 +106,10 @@ my-home/
   - 曾因完全未鎖版號，CDN 抓取最新版時，OAuth 流程觸發 SDK 內部延遲載入子模組路徑錯誤解析，導致大量 404
   - 升版視同依賴變更（安全紅線），須經使用者同意並於升版後實測登入流程
 - 在 `/trip` 頁面（多元件共存），**不適用上述各自呼叫 `getSupabaseBrowserClient()` 的寫法**，請見下方「/trip 頁面 Supabase 單一入口架構」專章
+
+### 資料量超過 1000 筆的讀取（2026-12-19）
+- Supabase 單次查詢最多回傳 1000 筆，超過的部分**不會報錯，只會消失**
+- 需要整張表的讀取（目前為 `spots`）一律用 `src/lib/fetch-all.ts` 的 `fetchAllRows()` 分批讀完；新增其他全表讀取、且資料可能超過 1000 筆時比照辦理
 
 ### Script 寫法規則
 - `<script define:vars={{ var1, var2 }}>` 用來把 frontmatter 變數傳入客戶端
@@ -350,7 +355,7 @@ if (!session) {
 
 ### Google Maps Platform（旅行地圖）
 - 專案：my-home（Google Cloud Console）
-- 已啟用 API：Maps JavaScript API、Places API (New)、Geocoding API、Google OAuth
+- 已啟用 API：Maps JavaScript API、Places API (New)、Geocoding API、Google OAuth、Maps Experience agent tools API（2026-12-19，`/import` 用 Resolution API 把地圖網址轉成 `place_id`；金鑰的 API 限制清單須包含它）
 - API Key 名稱：Travel Map
 - Key 存於 Vercel 環境變數：PUBLIC_GOOGLE_MAPS_KEY
 - OAuth 同意畫面已設為「實際運作中」（正式版）

@@ -103,6 +103,16 @@
 - `trips.note` 為自由文字,僅管理員可寫(協作者無法寫入,刻意不放寬 `trips` 的 UPDATE 政策);前端顯示一律經 `escapeHtml()` 轉義後以 `innerHTML` 插入並搭配 `white-space: pre-wrap`,比照 `spots` 欄位的 XSS 防護標準(見 PROJECT_PROGRESS.md「欄位 XSS 轉義修復」),使用者已於正式站以 `<script>` 等 payload 實測顯示為純文字
 - `day_spots.arrival_time`(`time`)/`stay_minutes`(`int`)為結構化型別,非自由文字,無 XSS 面向,不需轉義;協作者(`can_edit_itinerary`)可寫,行為與 `day_spots` 其他欄位一致,前端寫入 `.select()` 檢查受影響筆數
 
+### 地圖收藏匯入頁 `/import`(2026-12-19,新增 `spots` 寫入點)
+
+- **未修改任何 RLS**。匯入頁的管理員檢查(比對 `PUBLIC_ADMIN_EMAIL`)是 UI 層;實際寫入邊界仍是 `spots` 既有的 `can_edit_trip()`,沒有新增任何帳號原本沒有的能力
+- **CSV 不上傳、不進 repo**:只在瀏覽器解析;`.gitignore` 已加 `*.csv`。送出瀏覽器的資料:地圖網址(Google Resolution API)、`place_id`(Places API)、轉換失敗時的地點名稱(名稱搜尋),以及勾選匯入的欄位(Supabase)
+- ⚠️ **匯入的景點是公開資料**:`spots` SELECT 開放所有人(既有刻意設計),匯入的地點與備註任何人打開 `/trip` 都看得到
+- 查詢結果暫存於管理員瀏覽器 localStorage(30 天,頁面有清除鈕,登出不會自動清)
+- 外部字串顯示一律經 `escapeHtml()`(已抽到 `src/lib/escape-html.ts`,與行程頁共用)
+- ⚠️ 前端金鑰 `PUBLIC_GOOGLE_MAPS_KEY` 的 API 限制清單新增了 Maps Experience agent tools API;推斷該金鑰未限制網站來源(尚未查證),處理方式見 PROJECT_PROGRESS.md §六「Google 地圖金鑰拆分」
+- 使用者已實測:朋友帳號打不開匯入頁
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)

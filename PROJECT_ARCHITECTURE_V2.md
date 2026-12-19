@@ -96,6 +96,10 @@
 - ✅ **行程注意事項摺疊欄**（2026-09-25，`trips.note`）：行程切換列與模式切換列之間的常駐區塊（不放進 `.spots-list-section`，該區塊在行程模式會整個隱藏），地圖/行程模式皆顯示；預設收合，無內容時任何身份（含管理員）都不顯示；內容經 `escapeHtml` + `white-space: pre-wrap`；編輯入口為既有 `admin-only` 的編輯行程 Modal 內的注意事項欄位，權限僅管理員（與 `trips` UPDATE 政策一致，未放寬）
 - ✅ **景點時間記錄**（2026-09-25，`day_spots.arrival_time`/`stay_minutes`）：僅行程模式，顯示「🕐 14:00 · 停留 90 分」，有填才輸出；編輯經 `#travel-day-spot-time-modal`，入口為 `.spot-actions` 的時鐘按鈕（`canEditItinerary` 才有），寫入沿用 `day_spots` 既有 `can_edit_trip()` RLS。純記錄，不推算、不與交通時間連動
 
+- ✅ **景點整批匯入**（2026-12-19，管理員專用獨立頁 `/import`，入口在 `/admin`）：Google Takeout CSV 只在瀏覽器解析，只匯日本、依都道府縣指定行程，以 `place_id` 略過已存在景點；寫入欄位比照新增景點，沿用 `spots` 既有 `can_edit_trip()` RLS。邏輯在 `src/lib/spot-import.ts`，詳見 PROJECT_PROGRESS.md
+- ✅ **「未分類」景點**（2026-12-19）：`spot_type_id` 為 NULL 時篩選列可用「未分類」篩出，編輯視窗顯示「未分類」而非預選第一個類型
+- ✅ **景點分批讀取**（2026-12-19）：全表讀取 `spots` 走 `src/lib/fetch-all.ts`（每批 1000 筆），避免超過 Supabase 單次上限後景點消失
+
 ### 3.2 交通查詢 ✅ 已上線（2026-07-13，V2 階段 6 任務一）
 
 獨立工具，用於行程調整時查詢任意兩點之間的交通方式：
