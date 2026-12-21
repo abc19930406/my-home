@@ -356,6 +356,7 @@ if (!session) {
 ### Google Maps Platform（旅行地圖）
 - 專案：my-home（Google Cloud Console）
 - 已啟用 API：Maps JavaScript API、Places API (New)、Geocoding API、Google OAuth、Maps Experience agent tools API（2026-12-19，`/import` 用 Resolution API 把地圖網址轉成 `place_id`；金鑰的 API 限制清單須包含它）
+- **地圖網址轉 `place_id`（2026-12-21）**：`/import` 與行程頁「貼連結新增」共用 `src/lib/maps-link.ts`（支援 `maps.app.goo.gl` 短網址，瀏覽器直接呼叫）。寫入 `spots.place_id` 一律用網址轉換回傳值，不用地點詳情的 `place.id`，兩個入口才認得出彼此加過的景點
 - **兩把金鑰分開用（2026-12-21 起）**，金鑰值只存在 Google Cloud Console、Vercel 與本機 `.env`，不得寫進 repo：
 
 | 金鑰名稱 | 環境變數 | 用在哪 | 應用程式限制 | API 限制 |
