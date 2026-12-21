@@ -5069,6 +5069,15 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         else runTripOrderAction(() => moveTrip(id, btn.dataset.action === 'up' ? -1 : 1));
       });
 
+      // 收藏頁調整國家順序後，重讀並重畫本頁的國家列(保留目前選中的國家)
+      window.addEventListener('countries-changed', async () => {
+        const { data, error } = await supabase.from('countries').select('*').order('sort_order', { ascending: true });
+        if (error || !data) return;
+        countriesCache = data;
+        tripsCache = sortTrips(tripsCache, countriesCache);
+        renderCountrySelector();
+      });
+
       const collaboratorsModal = document.getElementById('travel-collaborators-modal');
       const btnManageCollaborators = document.getElementById('btn-manage-collaborators');
       const btnCollaboratorsClose = document.getElementById('btn-collaborators-modal-close');

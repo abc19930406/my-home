@@ -1467,6 +1467,35 @@ const items = initialItems;
     `).join('');
   }
 
+  // 調整國家順序(僅管理員可進入此視窗，資料庫端由 countries 既有 RLS 把關)。
+  // 整批重新編號 0…n-1，重複的序號也能排開；被 RLS 擋下時不會回傳錯誤，所以逐筆檢查受影響筆數
+  let countryReorderBusy = false;
+  async function moveCountry(countryId: string, step: number) {
+    if (countryReorderBusy) return;
+    countryReorderBusy = true;
+    try {
+      const { data: list, error } = await supabase.from('countries').select('id, sort_order').order('sort_order', { ascending: true });
+      if (error) throw error;
+      const from = list.findIndex((c: { id: string }) => String(c.id) === String(countryId));
+      const to = from + step;
+      if (from < 0 || to < 0 || to >= list.length) return;
+      [list[from], list[to]] = [list[to], list[from]];
+      for (const [i, country] of list.entries()) {
+        if (country.sort_order === i) continue;
+        const { data, error: updateError } = await supabase.from('countries').update({ sort_order: i }).eq('id', country.id).select('id');
+        if (updateError) throw updateError;
+        if (!data || data.length !== 1) throw new Error('沒有任何資料被更新（可能沒有權限）');
+      }
+    } catch (err: any) {
+      alert('調整順序失敗：' + (err.message || err));
+    } finally {
+      await loadCountries();
+      renderCountriesManageList();
+      window.dispatchEvent(new CustomEvent('countries-changed')); // 行程頁的國家列跟著重畫
+      countryReorderBusy = false;
+    }
+  }
+
   function closeCountryModal() {
     const m = document.getElementById('japan-country-modal');
     if (m) {
@@ -1577,23 +1606,7 @@ const items = initialItems;
     }
 
     if (upBtn || downBtn) {
-      const id = (upBtn || downBtn).dataset.id;
-      const idx = countriesCache.findIndex(c => String(c.id) === String(id));
-      if (idx === -1) return;
-      const swapIdx = upBtn ? idx - 1 : idx + 1;
-      if (swapIdx < 0 || swapIdx >= countriesCache.length) return;
-      const a = countriesCache[idx];
-      const b = countriesCache[swapIdx];
-      const [resA, resB] = await Promise.all([
-        supabase.from('countries').update({ sort_order: b.sort_order }).eq('id', a.id).select(),
-        supabase.from('countries').update({ sort_order: a.sort_order }).eq('id', b.id).select(),
-      ]);
-      if (resA.error || resB.error) {
-        alert('排序更新失敗：' + (resA.error?.message || resB.error?.message));
-        return;
-      }
-      await loadCountries();
-      renderCountriesManageList();
+      await moveCountry((upBtn || downBtn).dataset.id, upBtn ? -1 : 1);
     }
   });
 
