@@ -42,6 +42,7 @@ import '../styles/import.css';
   import { fetchAllRows } from '../lib/fetch-all';
   import { escapeHtml } from '../lib/escape-html';
   import { retry, resolveUrls } from '../lib/maps-link';
+  import { sortTrips } from '../lib/trip-order';
   import { readSavedPlaces, isSearchUrl, matchType, findNearbyDuplicate, normalizePrefecture } from '../lib/spot-import';
 
   const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
@@ -154,7 +155,7 @@ import '../styles/import.css';
         const [spotRes, tripRes, countryRes, typeRes, subRes] = await Promise.all([
           fetchAllRows(supabase, 'spots', { columns: 'id, name, place_id, lat, lng, trip_id' }),
           supabase.from('trips').select('*').order('created_at', { ascending: true }),
-          supabase.from('countries').select('*'),
+          supabase.from('countries').select('*').order('sort_order', { ascending: true }),
           supabase.from('spot_types').select('*'),
           supabase.from('spot_subtypes').select('*'),
         ]);
@@ -162,7 +163,7 @@ import '../styles/import.css';
         const existing: any[] = spotRes.data!;
         const byPlaceId = new Map(existing.filter((s) => s.place_id).map((s) => [s.place_id, s]));
         const japan = countryRes.data.find((c: any) => c.name === '日本') || countryRes.data.find((c: any) => c.is_default);
-        allTrips = tripRes.data;
+        allTrips = sortTrips(tripRes.data, countryRes.data);
         trips = allTrips.filter((t) => t.country_id === japan?.id);
 
         const Place = (await loadPlaces()).Place;

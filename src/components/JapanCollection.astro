@@ -445,6 +445,7 @@ const items = initialItems;
 
 <script>
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
+  import { sortTrips } from '../lib/trip-order';
 
   const adminEmail = import.meta.env.PUBLIC_ADMIN_EMAIL || '';
 
@@ -474,8 +475,9 @@ const items = initialItems;
   let currentUser = null;
   let tripsCache = [];
   // 多國家擴充(MC-2)：countries 快取、目前切換中的國家(預設 is_default 國家)、國家管理 Modal 編輯狀態
-  let countriesCache = [];
+  let countriesCache: any[] = [];
   let selectedCountryId = null;
+  let pendingTripLink: { tripId: unknown; countryId: unknown } | null = null; // 國家清單讀完前收到的行程連動
   let editingCountryId = null;
   // 多國家擴充(MC-5b)：目前登入者被授權新增品項的國家 id 集合(country_collaborators)，管理員不需要這份清單(恆通過)
   let myAuthorizedCountryIds = new Set();
@@ -590,7 +592,7 @@ const items = initialItems;
     const { data: cats } = await supabase.from('japan_categories').select('*').order('sort_order', { ascending: true });
     const { data: items } = await supabase.from('japan_items').select('*').order('created_at', { ascending: false });
     const { data: wishlists } = await supabase.from('wishlist_items').select('*');
-    const { data: trips } = await supabase.from('trips').select('id, name, country_id').order('created_at', { ascending: true });
+    const { data: trips } = await supabase.from('trips').select('id, name, country_id, sort_order, is_default, created_at');
 
     categoriesCache = cats || [];
     itemsCache = items || [];
@@ -600,6 +602,14 @@ const items = initialItems;
     // 多國家擴充(MC-2)：載入國家清單；首次載入時預設選中 is_default 國家(日本)，
     // 之後每次 init() 重跑(登入/登出、儲存後刷新)都保留使用者目前切換的國家，不重置
     await loadCountries();
+    tripsCache = sortTrips(tripsCache, countriesCache);
+
+    // 行程頁首次打開行程時，國家清單可能還沒讀完；先記下的連動在這裡補套用
+    if (pendingTripLink) {
+      const { tripId, countryId } = pendingTripLink;
+      pendingTripLink = null;
+      applyTripCountryLink(tripId, countryId);
+    }
 
     // 2. 身分驗證與即時探索隱私狀態檢查
     const { data: statusObj } = await supabase.from('status').select('japan_explore_public').eq('id', 1).single();
@@ -758,6 +768,10 @@ const items = initialItems;
   // 單向：這裡只有「行程→收藏」，收藏頁手動切換國家不會回頭觸發行程切換。
   function applyTripCountryLink(tripId, countryId) {
     if (!countryId) return;
+    if (countriesCache.length === 0) {
+      pendingTripLink = { tripId, countryId };
+      return;
+    }
     const countryExists = countriesCache.some(c => String(c.id) === String(countryId));
     if (!countryExists) return;
 

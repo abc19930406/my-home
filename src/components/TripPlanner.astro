@@ -5,21 +5,9 @@ import { fetchAllRows } from '../lib/fetch-all';
 import '../styles/travel.css';
 
 // 1. Build Time: 靜態抓取所有行程與景點資料，確保極速載入
-let initialTrips = [];
 let initialSpots = [];
-let initialCountries = [];
 
 try {
-  // 抓取行程列表
-  const { data: tripsData, error: tripsError } = await supabase
-    .from('trips')
-    .select('*')
-    .order('created_at', { ascending: true });
-
-  if (!tripsError && tripsData) {
-    initialTrips = tripsData;
-  }
-
   // 抓取景點列表(分頁讀完，超過 1000 筆不會漏)
   const { data: spotsData, error: spotsError } = await fetchAllRows(supabase, 'spots');
 
@@ -27,24 +15,11 @@ try {
     initialSpots = spotsData;
   }
 
-  // 多國家擴充(MC-3)：抓取國家清單，供行程清單依國家分組
-  const { data: countriesData, error: countriesError } = await supabase
-    .from('countries')
-    .select('*')
-    .order('sort_order', { ascending: true });
-
-  if (!countriesError && countriesData) {
-    initialCountries = countriesData;
-  }
 } catch (err) {
   console.warn('⚠️ Build Warning: 旅行地圖 Supabase 讀取失敗，使用備用資料。', err);
 }
 
 // 備用資料 (以防資料庫在 build 時無法連線)
-const fallbackTrips = [
-  { id: 'fallback-tokyo', name: '2026 東京行', description: '春櫻綻放與極致美食之旅', emoji: '🌸' }
-];
-
 const fallbackSpots = [
   {
     id: 'fallback-spot-1',
@@ -64,25 +39,10 @@ const fallbackSpots = [
   }
 ];
 
-const trips = initialTrips.length > 0 ? initialTrips : fallbackTrips;
 const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 
-// 行程頁國家導覽重構(2026-09-24)：國家選擇器提升為頁面最上層主導覽，取代 MC-3 的
-// 「所有國家依 country_id 分組、全部攤開」呈現——同一時間只顯示「當前選中國家」的行程。
-// 初始國家判斷：優先取第一筆行程所屬的國家(反映實際資料)，其次 is_default 國家，都沒有則取第一個
-function pickInitialCountryId(tripList: any[], countryList: any[]) {
-  if (countryList.length === 0) return null;
-  const firstTrip = tripList.find((t: any) => countryList.some((c: any) => String(c.id) === String(t.country_id)));
-  if (firstTrip) return String(firstTrip.country_id);
-  const defaultCountry = countryList.find((c: any) => c.is_default);
-  if (defaultCountry) return String(defaultCountry.id);
-  return String(countryList[0].id);
-}
-
-const initialCountryId = pickInitialCountryId(trips, initialCountries);
-const initialCountryTrips = initialCountryId
-  ? trips.filter((t) => String(t.country_id) === String(initialCountryId))
-  : trips;
+// 國家列與行程按鈕不在建置時預先渲染：順序與預設行程隨時可改，靜態版會先顯示舊的再跳掉。
+// 一律由瀏覽器讀到最新資料後才畫(規則在 src/lib/trip-order.ts)
 
 ---
 
@@ -120,14 +80,7 @@ const initialCountryTrips = initialCountryId
            選國家即切換底下的行程清單，並連動收藏頁(trip-changed 事件，MC-4) -->
       <section class="trip-countries-scroll-container">
         <div class="trip-countries-list" id="trip-countries-tab-list">
-          {initialCountries.map((c) => (
-            <button
-              class={`trip-country-tab ${String(c.id) === String(initialCountryId) ? 'active' : ''}`}
-              data-country-id={c.id}
-            >
-              <span>{c.emoji || '🌍'}</span> {c.name}
-            </button>
-          ))}
+          <span class="travel-loading">載入中…</span>
         </div>
       </section>
 
@@ -170,16 +123,7 @@ const initialCountryTrips = initialCountryId
       <section class="trips-scroll-container">
         <div class="trips-list" id="trips-tab-list">
           <!-- JS 動態或 HTML 靜態生成 -->
-          {initialCountryTrips.map((trip) => (
-            <button
-              class={`trip-tab ${trip.id === initialCountryTrips[0]?.id ? 'active' : ''}`}
-              data-trip-id={trip.id}
-              data-trip-name={trip.name}
-              data-trip-desc={trip.description || ''}
-            >
-              <span>{trip.emoji}</span> {trip.name}
-            </button>
-          ))}
+          <span class="travel-loading">載入中…</span>
         </div>
 
         <!-- ＋ 新增行程 (預設隱藏，登入後由 JS 顯示) -->
@@ -929,6 +873,7 @@ const initialCountryTrips = initialCountryId
   import { escapeHtml } from '../lib/escape-html';
   import { extractMapsUrl, resolveUrls } from '../lib/maps-link';
   import { matchType, findNearbyDuplicate } from '../lib/spot-import';
+  import { sortTrips, openingTrip, initialSelection, nextSortOrder } from '../lib/trip-order';
   import { fetchAllRows } from '../lib/fetch-all';
 
   const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
@@ -965,8 +910,9 @@ const initialCountryTrips = initialCountryId
 
     // 全域快取狀態
     let tripsCache: any[] = [];
-    let countriesCache = []; // 新增/編輯行程的「國家」下拉、國家選擇器皆用這份快取
-    let selectedCountryId = null; // 行程頁國家導覽(2026-09-24)：目前選中的國家，決定 #trips-tab-list 顯示哪些行程
+    let tripsLoaded = false; // 讀到行程前不重畫清單，保留「載入中」
+    let countriesCache: any[] = []; // 新增/編輯行程的「國家」下拉、國家選擇器皆用這份快取
+    let selectedCountryId: any = null; // 行程頁國家導覽(2026-09-24)：目前選中的國家，決定 #trips-tab-list 顯示哪些行程
     let spotsCache: any[] = [];
     let spotTypesCache: any[] = [];
     let spotSubtypesCache: any[] = [];
@@ -2189,13 +2135,13 @@ const initialCountryTrips = initialCountryId
     // 整批替換影響，不需要重新綁定) ---
     function renderTripsTabList() {
       const listEl = document.getElementById('trips-tab-list');
-      if (!listEl) return;
+      if (!listEl || !tripsLoaded) return;
 
       const tripsInCountry = tripsCache.filter(t => String(t.country_id) === String(selectedCountryId));
 
       listEl.innerHTML = tripsInCountry.map(t => `
-        <button class="trip-tab" data-trip-id="${t.id}" data-trip-name="${t.name}" data-trip-desc="${t.description || ''}">
-          <span>${t.emoji}</span> ${t.name}
+        <button class="trip-tab ${String(t.id) === String(currentTripId) ? 'active' : ''}" data-trip-id="${t.id}" data-trip-name="${escapeHtml(t.name)}" data-trip-desc="${escapeHtml(t.description || '')}">
+          <span>${t.emoji}</span> ${escapeHtml(t.name)}
         </button>
       `).join('');
     }
@@ -2236,9 +2182,9 @@ const initialCountryTrips = initialCountryId
       renderCountrySelector();
       renderTripsTabList();
 
-      const tripsInCountry = tripsCache.filter(t => String(t.country_id) === String(selectedCountryId));
-      if (tripsInCountry.length > 0) {
-        selectTrip(tripsInCountry[0].id);
+      const trip = openingTrip(tripsCache, selectedCountryId);
+      if (trip) {
+        selectTrip(trip.id);
       } else {
         showEmptyTripState('此國家尚無行程，請點選「新增行程」開始建立。');
         window.dispatchEvent(new CustomEvent('trip-changed', { detail: { tripId: null, countryId: selectedCountryId } }));
@@ -2297,29 +2243,34 @@ const initialCountryTrips = initialCountryId
     // 6. 身分驗證與管理員介面切換
     // ==========================================
     async function initAuthAndData() {
-      // 1. 先從資料庫拉取最新資料 (確保資料一致性)
-      const { data: trips } = await supabase.from('trips').select('*').order('created_at', { ascending: true });
+      // 1. 行程與國家先讀、先畫：決定要打開哪一趟(只在這裡決定一次，之後不覆蓋使用者的點擊)
+      const [tripRes, countryRes] = await Promise.all([
+        supabase.from('trips').select('*').order('created_at', { ascending: true }),
+        supabase.from('countries').select('*').order('sort_order', { ascending: true }),
+      ]);
+      if (tripRes.error || countryRes.error) {
+        console.warn('⚠️ 行程或國家讀取失敗：', tripRes.error || countryRes.error);
+        document.querySelectorAll('.travel-loading').forEach(el => { el.textContent = '載入失敗，請重新整理'; });
+        return;
+      }
+      countriesCache = countryRes.data || [];
+      tripsCache = sortTrips(tripRes.data || [], countriesCache);
+      tripsLoaded = true;
+      const initial = initialSelection(tripsCache, countriesCache);
+      selectedCountryId = initial.countryId;
+      currentTripId = initial.tripId || '';
+      (window as any).currentTripId = currentTripId;
+      renderCountrySelector();
+      renderTripsTabList();
+
+      // 再讀景點等其餘資料
       const { data: spots } = await fetchAllRows(supabase, 'spots');
       const { data: spotTypes } = await supabase.from('spot_types').select('*').order('created_at', { ascending: true });
       const { data: spotSubtypes } = await supabase.from('spot_subtypes').select('*').order('created_at', { ascending: true });
-      const { data: countries } = await supabase.from('countries').select('*').order('sort_order', { ascending: true });
 
-      tripsCache = trips || [];
       spotsCache = spots || [];
       spotTypesCache = spotTypes || [];
       spotSubtypesCache = spotSubtypes || [];
-      countriesCache = countries || [];
-
-      // 行程頁國家導覽：以最新資料決定初始國家(優先第一筆行程所屬國家，其次 is_default，都沒有取第一個)，
-      // 重繪國家選擇器與該國行程列表，取代 build time 的靜態版本
-      if (countriesCache.length > 0) {
-        const firstTrip = tripsCache.find(t => countriesCache.some(c => String(c.id) === String(t.country_id)));
-        selectedCountryId = firstTrip
-          ? String(firstTrip.country_id)
-          : String((countriesCache.find(c => c.is_default) || countriesCache[0]).id);
-      }
-      renderCountrySelector();
-      renderTripsTabList();
 
       renderCategoryFilters();
       renderSpotCategoryOptions();
@@ -2330,12 +2281,6 @@ const initialCountryTrips = initialCountryId
       // 「資源」子分頁：地鐵圖全域資源庫，需先載入完成才能依目前行程篩選要顯示的分類；
       // 行程專屬的關聯分類由下方 selectTrip() 觸發的 trip-changed 事件載入
       await loadSubwayMaps();
-
-      // 2. 決定預選的行程：選定國家內的第一筆
-      const tripsInSelectedCountry = tripsCache.filter(t => String(t.country_id) === String(selectedCountryId));
-      if (tripsInSelectedCountry.length > 0) {
-        currentTripId = tripsInSelectedCountry[0].id;
-      }
 
       // 3. 地圖載入完畢後初始化
       await googleMapsPromise;
@@ -4061,10 +4006,12 @@ const initialCountryTrips = initialCountryId
         try {
           let savedTrip;
           if (tripId) {
-            // 更新
+            // 更新；換國家時排到新國家的最後
+            const previous = tripsCache.find(t => String(t.id) === String(tripId));
+            const moved = previous && String(previous.country_id) !== String(countryId);
             const { data, error } = await supabase
               .from('trips')
-              .update(payload)
+              .update(moved ? { ...payload, sort_order: nextSortOrder(tripsCache, countryId) } : payload)
               .eq('id', tripId)
               .select()
               .single();
@@ -4078,7 +4025,7 @@ const initialCountryTrips = initialCountryId
             // 新增
             const { data, error } = await supabase
               .from('trips')
-              .insert([payload])
+              .insert([{ ...payload, sort_order: nextSortOrder(tripsCache, countryId) }])
               .select()
               .single();
             if (error) throw error;
@@ -4089,6 +4036,7 @@ const initialCountryTrips = initialCountryId
             showToast('行程建立成功！');
           }
 
+          tripsCache = sortTrips(tripsCache, countriesCache);
           closeTripModal();
 
           // 若存檔的行程屬於別的國家(新增時選了別國、或編輯時改了國家)，先切換國家選擇器，
@@ -4144,10 +4092,10 @@ const initialCountryTrips = initialCountryId
 
           showToast('行程已刪除');
 
-          // 優先選「目前選定國家內」剩下的第一筆行程，避免靜默跳去別國的行程
-          const tripsInSelectedCountry = tripsCache.filter(t => String(t.country_id) === String(selectedCountryId));
-          if (tripsInSelectedCountry.length > 0) {
-            selectTrip(tripsInSelectedCountry[0].id);
+          // 優先選「目前選定國家內」剩下的行程，避免靜默跳去別國的行程
+          const fallbackTrip = openingTrip(tripsCache, selectedCountryId);
+          if (fallbackTrip) {
+            selectTrip(fallbackTrip.id);
           } else {
             showEmptyTripState('目前沒有行程，請點選「新增行程」開始建立。');
           }

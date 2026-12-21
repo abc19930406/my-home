@@ -191,6 +191,12 @@
   border-radius: 4px;
 }
 
+.travel-loading {
+  padding: 8px 4px;
+  font-size: 0.85rem;
+  color: var(--travel-text-muted);
+}
+
 .trip-tab {
   flex-shrink: 0;
   display: inline-flex;
