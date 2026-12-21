@@ -191,7 +191,7 @@
 - 後端實作 Anthropic tool-use 迴圈：`stop_reason` 為 `tool_use` 時執行對應工具、把 `tool_result`（含 `is_error`）附回訊息陣列再呼叫，迴圈上限 10 次；超過上限仍未拿到最終文字回覆，回報「操作過於複雜，請拆小」
 - 寫入一律用查詢 context 同一支「請求者 token 的 client」，RLS（`is_admin()`）為最終防線，API 層不繞過；由於本階段僅管理員能呼叫此 API，RLS 一律放行，協作者權限不受影響
 - 每個工具執行後檢查受影響筆數，0 筆一律回報失敗（`{success:false, error}`），不得對 AI 或使用者謊報成功
-- `add_spot`/`update_spot` 的地址一律呼叫 Google Geocoding API 換算座標與 `place_id`（重用既有前端環境變數 `PUBLIC_GOOGLE_MAPS_KEY`，未新增環境變數）；解析失敗直接回報錯誤，不寫入資料庫、不臆造座標
+- `add_spot`/`update_spot` 的地址一律呼叫 Google Geocoding API 換算座標與 `place_id`（2026-12-19 起使用後端專用環境變數 `GOOGLE_MAPS_SERVER_KEY`，不再共用前端的 `PUBLIC_GOOGLE_MAPS_KEY`；失敗時在伺服器 log 記錄 `[geocode]` 與 Google 回傳的原因）；解析失敗直接回報錯誤，不寫入資料庫、不臆造座標
 - `type_name`/`subtype_name` 依 context 提供的既有名稱做字串對照解析成 `spot_type_id`/`spot_subtype_id`，對不到就寫 NULL（不阻擋整個操作）
 - 完整性檢查：`update_spot`/`add_transport_route` 收到的 `spot_id` 執行前都先確認確實屬於目前 `tripId`，防止模型幻覺 ID 時誤寫（即使 context 本身只會包含當前行程的 ID）
 - System prompt 增補：寫入前若使用者未明確要求該操作先文字確認；每次成功後在回覆中明確描述做了什麼；ID 必須直接使用 context 中出現的值，不可自行編造

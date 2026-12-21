@@ -356,8 +356,17 @@ if (!session) {
 ### Google Maps Platform（旅行地圖）
 - 專案：my-home（Google Cloud Console）
 - 已啟用 API：Maps JavaScript API、Places API (New)、Geocoding API、Google OAuth、Maps Experience agent tools API（2026-12-19，`/import` 用 Resolution API 把地圖網址轉成 `place_id`；金鑰的 API 限制清單須包含它）
-- API Key 名稱：Travel Map
-- Key 存於 Vercel 環境變數：PUBLIC_GOOGLE_MAPS_KEY
+- **兩把金鑰分開用（2026-12-21 起）**，金鑰值只存在 Google Cloud Console、Vercel 與本機 `.env`，不得寫進 repo：
+
+| 金鑰名稱 | 環境變數 | 用在哪 | 應用程式限制 | API 限制 |
+|---|---|---|---|---|
+| Travel Map | `PUBLIC_GOOGLE_MAPS_KEY`（寫在網頁原始碼裡，公開） | `TripPlanner.astro`、`import.astro`（瀏覽器端） | 網站：`https://my-home-blond-tau.vercel.app/*`、`http://localhost:4321/*` | Maps JavaScript API、Places API (New)、Geocoding API（瀏覽器端 `google.maps.Geocoder` 要用）、Maps Experience agent tools API |
+| Server Geocoding | `GOOGLE_MAPS_SERVER_KEY`（後端專用，禁止加 `PUBLIC_`） | `api/ai-assistant.ts` 地址轉座標 | 無（Vercel 伺服器 IP 不固定，無法鎖 IP） | 只有 Geocoding API |
+
+- 網站換網址或新增網域時，要同步加進 Travel Map 的網站清單，否則地圖會失效。Vercel 預覽部署的網址不在清單內，預覽站的地圖不會運作
+- 伺服器端呼叫 Google 的 REST API 一律用 `GOOGLE_MAPS_SERVER_KEY`：限制網站的金鑰會被 Geocoding 網路服務拒絕。新增伺服器端用途時，記得擴充這把金鑰的 API 限制清單
+- Vercel 上改這兩個環境變數後要重新部署才生效
+- **驗證金鑰限制一定要做反向測試**（用不帶來源或別的網站來源呼叫，確認被拒絕）：功能正常不代表限制有生效。拆分當天曾把兩把金鑰的限制設反，網頁功能全部正常，只有 AI 助手失敗
 - OAuth 同意畫面已設為「實際運作中」（正式版）
 
 ### 匯率 API（記帳系統）
@@ -396,7 +405,8 @@ if (!session) {
 | VERCEL_DEPLOY_HOOK | 觸發重新部署的 Webhook URL（新 hook，2026-07-11 汰換） | 後端 |
 | ADMIN_EMAIL | /api/trigger-deploy 管理員身分比對 | 後端 |
 | SERPAPI_KEY | 探索日本搜尋 | 後端 |
-| PUBLIC_GOOGLE_MAPS_KEY | Google Maps API Key | 前端 |
+| PUBLIC_GOOGLE_MAPS_KEY | Google Maps 網頁用金鑰（限制網站來源） | 前端 |
+| GOOGLE_MAPS_SERVER_KEY | /api/ai-assistant 地址轉座標（2026-12-19 新增） | 後端 |
 | PUBLIC_ADMIN_EMAIL | 管理者 email 判斷 | 前端 |
 | ANTHROPIC_API_KEY | /api/ai-assistant 呼叫 Anthropic API（2026-07-13 新增，V2 階段 7） | 後端 |
 

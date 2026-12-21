@@ -110,8 +110,15 @@
 - ⚠️ **匯入的景點是公開資料**:`spots` SELECT 開放所有人(既有刻意設計),匯入的地點與備註任何人打開 `/trip` 都看得到
 - 查詢結果暫存於管理員瀏覽器 localStorage(30 天,頁面有清除鈕,登出不會自動清)
 - 外部字串顯示一律經 `escapeHtml()`(已抽到 `src/lib/escape-html.ts`,與行程頁共用)
-- ⚠️ 前端金鑰 `PUBLIC_GOOGLE_MAPS_KEY` 的 API 限制清單新增了 Maps Experience agent tools API;推斷該金鑰未限制網站來源(尚未查證),處理方式見 PROJECT_PROGRESS.md §六「Google 地圖金鑰拆分」
+- 前端金鑰 `PUBLIC_GOOGLE_MAPS_KEY` 的 API 限制清單新增了 Maps Experience agent tools API;網站來源限制已於 2026-12-21 補上,見下方「Google 地圖金鑰拆分」
 - 使用者已實測:朋友帳號打不開匯入頁
+
+### ✅ 已修復(2026-12-21)Google 地圖金鑰未限制來源
+
+- **原狀**:單一金鑰寫在網頁原始碼,應用程式限制為「無」,任何人複製後可呼叫清單內 4 個 API、消耗本專案額度
+- **現狀**:網頁金鑰限制網站來源(正式站與 `localhost:4321`);伺服器端另用 `GOOGLE_MAPS_SERVER_KEY`(只限 Geocoding API,不含 `PUBLIC_` 前綴)。實際以別的網站來源與不帶來源呼叫 Places API (New)、Resolution API、Geocoding,皆被拒絕
+- ⚠️ **剩餘風險**:網站限制靠瀏覽器送出的來源判斷,能被腳本偽造,只能擋掉別的網站直接盜用;`localhost:4321` 在允許清單內。伺服器金鑰沒有 IP 限制(Vercel IP 不固定),外洩時靠「只限 Geocoding API」控制範圍。`GOOGLE_MAPS_SERVER_KEY` 在 Vercel 未開啟 Sensitive(有 Vercel 專案存取權者可在後台看到值)
+- **未查**:金鑰未限制期間的用量是否異常;網頁金鑰未更換
 
 ---
 

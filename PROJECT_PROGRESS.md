@@ -564,7 +564,7 @@
 - **背景**：V2 階段 7 的 AI 助手為純唯讀，本批開放四個「行程類」寫入工具，讓 AI 能直接依對話指令修改行程資料；delete 類與收藏類工具明確排除在本批之外，架構詳見 PROJECT_ARCHITECTURE_V2.md 5.2 節
 - **Context 擴充**：`buildTripContext()` 的 `spots`/`days` 改為同時攜帶 `spot_id`/`day_id`（stage 7 為精簡只留名稱，本批工具需要精確定位，避免同名景點造成模糊比對）
 - **四個工具（`src/pages/api/ai-assistant.ts`）**：
-  - `add_spot`：`name`+`address` 必填，後端呼叫 Google Geocoding API（重用既有 `PUBLIC_GOOGLE_MAPS_KEY`，未新增環境變數）換算 `lat`/`lng`/`place_id`；可選 `day_number`+`position`（1-based）同時排入某天，內部與 `reorder_day_spots` 共用同一個「整批重新編號 order_index」的 helper（`applyDaySpotOrder`）
+  - `add_spot`：`name`+`address` 必填，後端呼叫 Google Geocoding API（當時重用既有 `PUBLIC_GOOGLE_MAPS_KEY`；2026-12-19 起改用 `GOOGLE_MAPS_SERVER_KEY`，見「Google 地圖金鑰拆分」）換算 `lat`/`lng`/`place_id`；可選 `day_number`+`position`（1-based）同時排入某天，內部與 `reorder_day_spots` 共用同一個「整批重新編號 order_index」的 helper（`applyDaySpotOrder`）
   - `update_spot`：只更新有提供的欄位；改 `address` 會重新 geocode；執行前確認 `spot_id` 確實屬於目前 `tripId`（完整性檢查，防止模型幻覺 ID 誤寫其他行程）
   - `reorder_day_spots`：輸入的 `ordered_spot_ids` 必須與該天目前實際的 spot_id 集合完全一致（數量、成員都要對得上），對不上直接回工具錯誤，不做部分執行
   - `add_transport_route`：欄位對齊 V2 階段 6 任務一建立的 `spot_transport_routes` 表（`TripPlanner.astro` 既有 payload 寫法），執行前確認起訖點皆屬於目前行程
@@ -1296,6 +1296,26 @@ commit：`e9cb78a`（分頁讀取、「未分類」支援、`.gitignore` 加 `*.
 | 總筆數核對 | ✅ 430 = 190 + 3 + 237 |
 | 文件同步（PROGRESS、ARCHITECTURE、ARCHITECTURE_V2、SECURITY_AUDIT） | ✅ 本次完成 |
 
+### ✅ Google 地圖金鑰拆分（2026-12-21，已結案）
+
+commit：`0a40a40`。
+
+- **原因**：原本只有一把金鑰，寫在網頁原始碼裡且「應用程式限制」為「無」（Cloud Console 截圖確認），任何來源都能使用
+- **做法**：新增伺服器專用金鑰（只限 Geocoding API）放在 Vercel `GOOGLE_MAPS_SERVER_KEY`，`ai-assistant.ts` 改讀它；原本的網頁金鑰加上網站限制。各金鑰的設定見 PROJECT_ARCHITECTURE.md「Google Maps Platform」
+- **過程中的問題**：第一次設定把網站限制加到伺服器金鑰上（兩把設反），網頁功能全部正常、只有 AI 助手失敗；反向測試發現網頁金鑰仍無限制，調換後解決
+- **未做**：舊的網頁金鑰沿用、沒有換新；公開期間是否被他人使用過，尚未到 Cloud Console 查用量
+
+#### 自我驗收對照表
+
+| 驗收項目 | 結果 |
+|---|---|
+| 行程頁地圖、地點搜尋、點地圖帶出地址、地址自動定位 | ✅ 使用者回報完成（限制生效後重測） |
+| `/import` 查詢（先清除暫存再查） | ✅ 使用者回報完成 |
+| AI 助手新增景點 | ✅ 使用者回報完成 |
+| 別的網站來源 / 不帶來源無法使用網頁金鑰 | ✅ 實際呼叫：Places API (New)、Resolution API、Geocoding 皆被拒絕；帶本站來源的 Places、Resolution 正常 |
+| repo 中沒有金鑰 | ✅ 搜尋全部 git 歷史無 Google 金鑰格式字串 |
+| 文件同步（PROGRESS、ARCHITECTURE、ARCHITECTURE_V2、SECURITY_AUDIT） | ✅ 本次完成 |
+
 ---
 
 ## 二、規劃中功能（尚未開始）
@@ -1420,7 +1440,8 @@ commit：`e9cb78a`（分頁讀取、「未分類」支援、`.gitignore` 加 `*.
 | VERCEL_DEPLOY_HOOK | 觸發重新部署（新 hook，2026-07-11 汰換） | 後端專用 |
 | ADMIN_EMAIL | /api/trigger-deploy 管理員比對 | 後端專用 |
 | SERPAPI_KEY | 探索日本搜尋 | 後端專用 |
-| PUBLIC_GOOGLE_MAPS_KEY | 旅行地圖 Google Maps、`/import` 匯入頁查詢 | 前端可見 |
+| PUBLIC_GOOGLE_MAPS_KEY | 旅行地圖 Google Maps、`/import` 匯入頁查詢 | 前端可見，限制網站來源 |
+| GOOGLE_MAPS_SERVER_KEY | /api/ai-assistant 地址轉座標（2026-12-19 新增） | 後端專用 |
 | PUBLIC_ADMIN_EMAIL | 管理者 email 判斷 | 前端可見 |
 | ANTHROPIC_API_KEY | /api/ai-assistant 呼叫 Anthropic API（2026-07-13 新增） | 後端專用 |
 
@@ -1435,7 +1456,7 @@ commit：`e9cb78a`（分頁讀取、「未分類」支援、`.gitignore` 加 `*.
 3. **程式碼清理階段**（獨立規劃，待全部功能穩定後執行）：統一 Modal 開關/CSS class 命名規則、移除殘留冗餘邏輯
 4. **V3-3：讀書筆記本體 CRUD**（筆記新增/編輯/刪除、標籤、圖片上傳）：V3-1（資料地基，2026-08-06）、V3-2（出處/主題管理，2026-08-06）已完成，V3-3 尚未開始，模組目前暫停中
 5. ~~**`cards` 表寫入權限收緊**~~ **✅ 2026-09-26 已完成**：UPDATE 政策由「任何登入帳號」改為 `is_admin()`（INSERT/DELETE 本無政策），管理頁 Modal 補寫入筆數檢查（`86900aa`），詳見 `SECURITY_AUDIT.md`「cards」小節
-6. **Google 地圖金鑰拆分**（2026-12-19 規劃地圖收藏匯入時提出；匯入任務已於同日結案，可另開任務。拆分時網頁用金鑰須保留 Places API (New) 與 Maps Experience agent tools API，`/import` 會用到）：網頁用金鑰鎖定網站網址，伺服器端改用不公開的環境變數金鑰。背景：`/api/ai-assistant.ts` 在伺服器端用 `PUBLIC_GOOGLE_MAPS_KEY` 做地址轉座標，由此推斷該金鑰未限制網站來源（尚未到 Cloud Console 查證），而它寫在網頁原始碼裡，他人取得後可能消耗額度
+6. ~~**Google 地圖金鑰拆分**~~ **✅ 2026-12-21 已完成**：網頁用金鑰鎖定網站網址，伺服器端改用 `GOOGLE_MAPS_SERVER_KEY`（`0a40a40`），詳見「一、已完成功能」對應小節
 
 未來構想（食記、年度回顧、作品集、書籤收藏、習慣打卡、旅行地圖每日行程升級為 Google Maps Directions API 真實路線）記錄於下方「二、規劃中功能」的「其他規劃中功能」，尚未排入優先順序，不列入此清單。
 
