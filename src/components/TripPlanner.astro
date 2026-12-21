@@ -130,6 +130,9 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         <button id="btn-add-trip" class="btn-dashed-add-trip admin-only" style="display: none;">
           <i class="ti ti-plus"></i> 新增行程
         </button>
+        <button type="button" id="btn-trip-order" class="btn-dashed-add-trip admin-only" style="display: none;">
+          <i class="ti ti-arrows-sort"></i> 排序
+        </button>
       </section>
 
       <!-- 2.7 行程注意事項摺疊欄：地圖/行程兩種模式都會顯示(不放進 .spots-list-section，
@@ -590,6 +593,21 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
   <!-- ==========================================
        彈出視窗 4：管理行程協作者 Modal（V2 階段 4 任務一）
        ========================================== -->
+  <div id="travel-trip-order-modal" class="travel-modal-overlay modal-overlay">
+    <div class="modal-box" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3>↕️ 排序與預設行程</h3>
+        <button type="button" class="btn-modal-close" id="btn-trip-order-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="travel-trip-order-list"></div>
+        <p class="travel-trip-order-hint">
+          ★ 是預設行程：所有人進入行程頁時會先打開它（全站只有一趟，再按一次可取消）。國家順序請到「收藏」分頁的「管理國家」調整。
+        </p>
+      </div>
+    </div>
+  </div>
+
   <div id="travel-collaborators-modal" class="travel-modal-overlay modal-overlay">
     <div class="modal-box" style="max-width: 420px;">
       <div class="modal-header">
@@ -1047,6 +1065,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         if (topAuthUser) topAuthUser.style.display = 'none';
         updateItineraryEditUI();
       }
+      renderTripsTabList();
     }
 
     window.addEventListener('auth-state-changed', async (e) => {
@@ -2141,7 +2160,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 
       listEl.innerHTML = tripsInCountry.map(t => `
         <button class="trip-tab ${String(t.id) === String(currentTripId) ? 'active' : ''}" data-trip-id="${t.id}" data-trip-name="${escapeHtml(t.name)}" data-trip-desc="${escapeHtml(t.description || '')}">
-          <span>${t.emoji}</span> ${escapeHtml(t.name)}
+          <span>${t.emoji}</span> ${escapeHtml(t.name)}${isAdminUser && t.is_default ? ' <span class="trip-default-star" title="預設行程">★</span>' : ''}
         </button>
       `).join('');
     }
@@ -4943,6 +4962,113 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       // 11. Modal 互動與控制：協作者 (Collaborators, V2 階段 4 任務一)
       // 本階段僅管理協作者名單，尚未在其他表的 RLS 中「執行」can_edit_wishlist / can_edit_itinerary
       // ==========================================
+      // --- 行程排序與預設行程(僅管理員；資料庫端由 trips 既有 RLS 把關) ---
+      const tripOrderModal = document.getElementById('travel-trip-order-modal');
+      const tripOrderList = document.getElementById('travel-trip-order-list');
+      let tripOrderBusy = false;
+
+      const tripsOfSelectedCountry = () => tripsCache.filter(t => String(t.country_id) === String(selectedCountryId));
+
+      function renderTripOrderList() {
+        if (!tripOrderList) return;
+        const list = tripsOfSelectedCountry();
+        if (list.length === 0) {
+          tripOrderList.innerHTML = '<p class="travel-trip-order-hint">這個國家目前沒有行程。</p>';
+          return;
+        }
+        const button = (action: string, id: string, label: string, text: string, disabled: boolean) =>
+          `<button type="button" class="travel-trip-order-btn" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}" ${disabled ? 'disabled' : ''}>${text}</button>`;
+        tripOrderList.innerHTML = list.map((t, i) => `
+          <div class="travel-trip-order-row">
+            <span class="travel-trip-order-name">${escapeHtml(t.emoji || '')} ${escapeHtml(t.name)}</span>
+            ${button('up', t.id, '上移', '↑', tripOrderBusy || i === 0)}
+            ${button('down', t.id, '下移', '↓', tripOrderBusy || i === list.length - 1)}
+            ${button('default', t.id, t.is_default ? '取消預設' : '設為預設', t.is_default ? '★' : '☆', tripOrderBusy)}
+          </div>
+        `).join('');
+      }
+
+      async function reloadTrips() {
+        const { data, error } = await supabase.from('trips').select('*');
+        if (error) throw error;
+        tripsCache = sortTrips(data || [], countriesCache);
+      }
+
+      // 被 RLS 擋下時不會回傳錯誤、只會更新 0 筆，所以一律檢查受影響筆數
+      async function updateTripRow(id: string, changes: { sort_order?: number; is_default?: boolean }) {
+        const { data, error } = await supabase.from('trips').update(changes).eq('id', id).select('id');
+        if (error) throw error;
+        if (!data || data.length !== 1) throw new Error('沒有任何資料被更新（可能沒有權限，或行程已被刪除）');
+        const cached = tripsCache.find(t => String(t.id) === String(id));
+        if (cached) Object.assign(cached, changes);
+      }
+
+      async function moveTrip(tripId: string, step: number) {
+        const list = tripsOfSelectedCountry();
+        const from = list.findIndex(t => String(t.id) === String(tripId));
+        const to = from + step;
+        if (from < 0 || to < 0 || to >= list.length) return;
+        [list[from], list[to]] = [list[to], list[from]];
+        // 整國重新編號 1…n，順便修掉重複或空白的序號
+        for (const [i, t] of list.entries()) {
+          if (t.sort_order !== i + 1) await updateTripRow(t.id, { sort_order: i + 1 });
+        }
+      }
+
+      async function toggleDefaultTrip(tripId: string) {
+        const previous = tripsCache.find(t => t.is_default);
+        // 資料庫限制全站只能有一筆預設，所以要先取消舊的
+        if (previous) await updateTripRow(previous.id, { is_default: false });
+        if (previous && String(previous.id) === String(tripId)) return;
+        try {
+          await updateTripRow(tripId, { is_default: true });
+        } catch (err: any) {
+          throw new Error(`目前沒有預設行程，請再按一次 ☆。原因：${err.message || err}`);
+        }
+      }
+
+      async function runTripOrderAction(action: () => Promise<void>) {
+        if (tripOrderBusy) return;
+        tripOrderBusy = true;
+        renderTripOrderList();
+        try {
+          await reloadTrips(); // 先取最新，避免用到別的裝置改過前的舊資料
+          await action();
+        } catch (err: any) {
+          alert('儲存失敗：' + (err.message || err));
+        } finally {
+          await reloadTrips().catch(() => { tripsCache = sortTrips(tripsCache, countriesCache); });
+          tripOrderBusy = false;
+          renderTripOrderList();
+          renderTripsTabList();
+        }
+      }
+
+      function openTripOrderModal() {
+        if (!isAdminUser) return;
+        renderTripOrderList();
+        tripOrderModal?.classList.add('show');
+        document.body.classList.add('modal-open');
+      }
+
+      const closeTripOrderModal = () => {
+        tripOrderModal?.classList.remove('show');
+        document.body.classList.remove('modal-open');
+      };
+
+      document.getElementById('btn-trip-order')?.addEventListener('click', openTripOrderModal);
+      document.getElementById('btn-trip-order-modal-close')?.addEventListener('click', closeTripOrderModal);
+      tripOrderModal?.addEventListener('click', (e) => {
+        if (e.target === tripOrderModal) closeTripOrderModal();
+      });
+      tripOrderList?.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.travel-trip-order-btn');
+        if (!btn || btn.disabled) return;
+        const id = btn.dataset.id || '';
+        if (btn.dataset.action === 'default') runTripOrderAction(() => toggleDefaultTrip(id));
+        else runTripOrderAction(() => moveTrip(id, btn.dataset.action === 'up' ? -1 : 1));
+      });
+
       const collaboratorsModal = document.getElementById('travel-collaborators-modal');
       const btnManageCollaborators = document.getElementById('btn-manage-collaborators');
       const btnCollaboratorsClose = document.getElementById('btn-collaborators-modal-close');
@@ -5617,6 +5743,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
           closeWishlistModal();
           closeSpotDetailModal();
           closeCollaboratorsModal();
+          closeTripOrderModal();
           closeCouponModal();
           closeSubwayCategoriesModal();
           closeSubwayUploadModal();

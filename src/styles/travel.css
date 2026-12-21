@@ -191,6 +191,60 @@
   border-radius: 4px;
 }
 
+.trip-default-star {
+  color: #D4941E;
+}
+
+.travel-trip-order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--travel-border);
+}
+
+.travel-trip-order-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.travel-trip-order-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--travel-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--travel-primary);
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.travel-trip-order-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.travel-trip-order-hint {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--travel-text-muted);
+}
+
+/* 手機：行程清單獨占一行，管理按鈕換到下一行，避免清單被擠掉 */
+@media (max-width: 640px) {
+  .trips-scroll-container {
+    flex-wrap: wrap;
+  }
+  .trips-scroll-container .trips-list {
+    flex-basis: 100%;
+  }
+}
+
 .travel-loading {
   padding: 8px 4px;
   font-size: 0.85rem;
