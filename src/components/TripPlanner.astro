@@ -510,6 +510,23 @@ const initialCountryTrips = initialCountryId
           <input type="hidden" id="form-spot-id" />
           <input type="hidden" id="form-spot-place-id" />
 
+          <!-- 貼連結新增（僅新增景點時顯示） -->
+          <div class="form-group" id="travel-link-group">
+            <label for="travel-link-input">貼上 Google 地圖連結</label>
+            <div class="travel-link-row">
+              <input type="text" id="travel-link-input" placeholder="https://maps.app.goo.gl/…" autocomplete="off" />
+              <button type="button" class="btn-secondary" id="travel-link-btn">帶入</button>
+            </div>
+            <div id="travel-link-status" class="geo-status-indicator" style="display: none;"></div>
+            <div id="travel-link-notice" class="travel-link-notice" style="display: none;"></div>
+          </div>
+
+          <!-- 所屬行程（僅新增景點時顯示） -->
+          <div class="form-group" id="travel-spot-trip-group">
+            <label for="travel-spot-trip">所屬行程</label>
+            <select id="travel-spot-trip"></select>
+          </div>
+
           <!-- 景點名稱 -->
           <div class="form-group">
             <label for="spot-name">景點名稱 <span style="color: var(--color-danger)">*</span></label>
@@ -910,6 +927,8 @@ const initialCountryTrips = initialCountryId
 <script>
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
   import { escapeHtml } from '../lib/escape-html';
+  import { extractMapsUrl, resolveUrls } from '../lib/maps-link';
+  import { matchType, findNearbyDuplicate } from '../lib/spot-import';
   import { fetchAllRows } from '../lib/fetch-all';
 
   const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
@@ -945,12 +964,12 @@ const initialCountryTrips = initialCountryId
     const toast = document.getElementById('toast');
 
     // 全域快取狀態
-    let tripsCache = [];
+    let tripsCache: any[] = [];
     let countriesCache = []; // 新增/編輯行程的「國家」下拉、國家選擇器皆用這份快取
     let selectedCountryId = null; // 行程頁國家導覽(2026-09-24)：目前選中的國家，決定 #trips-tab-list 顯示哪些行程
-    let spotsCache = [];
-    let spotTypesCache = [];
-    let spotSubtypesCache = [];
+    let spotsCache: any[] = [];
+    let spotTypesCache: any[] = [];
+    let spotSubtypesCache: any[] = [];
     let couponsCache = []; // 「資源」子分頁：優惠券，全站共用不綁 trip_id
     let subwayMapsCache = []; // 「資源」子分頁：地鐵圖，全域資源庫，全站共用不綁 trip_id（V2 階段 5 任務二）
     let tripSubwayCategoriesCache = []; // 目前行程關聯的地鐵圖分類（trip_subway_categories，管理員/協作者設定的預設值）
@@ -1103,7 +1122,7 @@ const initialCountryTrips = initialCountryId
     let uploadedImagesCache = [];
 
     // Google Maps 物件快取
-    let googleMap = null;
+    let googleMap: any = null;
     let mapMarkers = [];
     let searchMarkers = []; // 頂部搜尋的標記
     let openInfoWindow = null; // 指向當前開啟的氣泡視窗
@@ -4147,13 +4166,13 @@ const initialCountryTrips = initialCountryId
       const btnSpotClose = document.getElementById('btn-spot-modal-close');
       const btnSpotCancel = document.getElementById('btn-spot-cancel');
       const spotForm = document.getElementById('spot-form');
-      const spotCategorySelect = document.getElementById('spot-category');
+      const spotCategorySelect = document.getElementById('spot-category') as HTMLSelectElement;
       const spotStatusSelect = document.getElementById('spot-status');
       const spotRatingGroup = document.getElementById('spot-rating-group');
-      const spotAddressInput = document.getElementById('spot-address');
+      const spotAddressInput = document.getElementById('spot-address') as HTMLInputElement;
       const geoStatusIndicator = document.getElementById('geo-status');
-      const spotLatInput = document.getElementById('spot-lat');
-      const spotLngInput = document.getElementById('spot-lng');
+      const spotLatInput = document.getElementById('spot-lat') as HTMLInputElement;
+      const spotLngInput = document.getElementById('spot-lng') as HTMLInputElement;
 
       // 類型變更連動
       spotCategorySelect?.addEventListener('change', (e) => {
@@ -4168,6 +4187,138 @@ const initialCountryTrips = initialCountryId
         }
       });
 
+      // ---- 貼連結新增、所屬行程 ----
+      const linkGroup = document.getElementById('travel-link-group');
+      const linkInput = document.getElementById('travel-link-input') as HTMLInputElement;
+      const linkButton = document.getElementById('travel-link-btn');
+      const linkStatus = document.getElementById('travel-link-status');
+      const linkNotice = document.getElementById('travel-link-notice');
+      const spotTripGroup = document.getElementById('travel-spot-trip-group');
+      const spotTripSelect = document.getElementById('travel-spot-trip') as HTMLSelectElement;
+      // 視窗每開、關一次或重新查詢就加一，回來時號碼不符的結果一律丟棄
+      let linkSeq = 0;
+      // 地址沒改就不重新定位，避免用地址推算的座標蓋掉精確座標
+      let lastGeocodedAddress = '';
+
+      const setLinkStatus = (kind = '', message = '') => {
+        if (!linkStatus) return;
+        linkStatus.style.display = message ? 'flex' : 'none';
+        linkStatus.className = `geo-status-indicator ${kind}`;
+        linkStatus.textContent = message;
+      };
+
+      const setLinkNotice = (message = '') => {
+        if (!linkNotice) return;
+        linkNotice.style.display = message ? 'block' : 'none';
+        linkNotice.textContent = message;
+      };
+
+      const tripLabel = (tripId: unknown) => tripsCache.find(t => String(t.id) === String(tripId))?.name || '（沒有行程）';
+
+      // 新增與編輯共用同一個視窗：貼連結與所屬行程只在新增時顯示
+      const prepareSpotModalExtras = (isNew: boolean) => {
+        linkSeq++;
+        setLinkStatus();
+        setLinkNotice();
+        if (linkInput) linkInput.value = '';
+        if (linkGroup) linkGroup.style.display = isNew ? '' : 'none';
+        if (spotTripGroup) spotTripGroup.style.display = isNew ? '' : 'none';
+        if (btnSaveSpot) (btnSaveSpot as HTMLButtonElement).disabled = false;
+        if (!isNew || !spotTripSelect) return;
+
+        const editable = tripsCache.filter(t => canEditItinerary(t.id));
+        spotTripSelect.replaceChildren(...editable.map(t => new Option(`${t.emoji || '🌸'} ${t.name}`, t.id)));
+        const current = editable.find(t => String(t.id) === String(currentTripId)) || editable[0];
+        spotTripSelect.value = current ? current.id : '';
+        if (!current) {
+          setLinkStatus('error', '你沒有可編輯的行程，無法新增景點');
+          if (btnSaveSpot) (btnSaveSpot as HTMLButtonElement).disabled = true;
+        }
+      };
+
+      async function applyMapsLink(text = '') {
+        if (!text.trim()) return;
+        const url = extractMapsUrl(text);
+        if (!url) {
+          setLinkStatus('error', '這不是 Google 地圖的地點連結，欄位沒有變動');
+          return;
+        }
+        const seq = ++linkSeq;
+        const stale = () => seq !== linkSeq || !spotModal?.classList.contains('show');
+        setLinkStatus('loading', '查詢地點中…');
+        try {
+          const maps = (window as any).google?.maps;
+          if (!maps?.importLibrary) throw new Error('地圖尚未載入，請稍後再試');
+          const [placeId] = await resolveUrls([url], mapsKey);
+          if (!placeId) throw new Error('認不出這個連結指向哪個地點');
+          const { Place } = await maps.importLibrary('places');
+          const place = new Place({ id: placeId, requestedLanguage: 'zh-TW' });
+          await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types'] });
+          if (stale()) return;
+          if (!place.location) throw new Error('查不到這個地點的座標');
+          fillSpotFromPlace(placeId, place);
+          setLinkStatus('success', '已帶入，請確認內容後儲存');
+        } catch (err: any) {
+          if (stale()) return;
+          console.warn('貼連結查詢失敗：', err);
+          setLinkStatus('error', `${err.message}。欄位沒有變動，可改用地圖上方的搜尋`);
+        }
+      }
+
+      function fillSpotFromPlace(placeId: string, place: any) {
+        const name = place.displayName || '';
+        const address = place.formattedAddress || '';
+        const lat = place.location.lat();
+        const lng = place.location.lng();
+
+        (document.getElementById('spot-name') as HTMLInputElement).value = name;
+        spotAddressInput.value = address;
+        lastGeocodedAddress = address;
+        spotLatInput.value = lat.toString();
+        spotLngInput.value = lng.toString();
+        // 存網址轉換回傳的 id(與 /import 相同)，不用 place.id
+        (document.getElementById('form-spot-place-id') as HTMLInputElement).value = placeId;
+
+        const match = matchType(place.types || []);
+        const type = match && spotTypesCache.find(t => t.name === match.type);
+        spotCategorySelect.value = type ? type.id : '';
+        (window as any).renderSpotSubcategoryOptions();
+        const sub = type && match.sub && spotSubtypesCache.find(s => s.spot_type_id === type.id && s.name === match.sub);
+        const subSelect = document.getElementById('spot-subtype') as HTMLSelectElement | null;
+        if (subSelect) subSelect.value = sub ? sub.id : '';
+
+        if (geoStatusIndicator) {
+          geoStatusIndicator.style.display = 'flex';
+          geoStatusIndicator.className = 'geo-status-indicator success';
+          geoStatusIndicator.textContent = `🟢 地圖定位成功！(經:${lng.toFixed(4)}, 緯:${lat.toFixed(4)})`;
+        }
+        if (googleMap) {
+          googleMap.setCenter({ lat, lng });
+          googleMap.setZoom(15);
+        }
+
+        const same = spotsCache.filter(s => s.place_id === placeId);
+        if (same.length > 0) {
+          const trips = [...new Set(same.map(s => `「${tripLabel(s.trip_id)}」`))].join('、');
+          setLinkNotice(`⚠️ 已在${trips}（${same[0].name}），仍可儲存`);
+          return;
+        }
+        const near = findNearbyDuplicate({ name, lat, lng }, spotsCache);
+        setLinkNotice(near
+          ? `⚠️ 可能重複：「${near.spot.name}」在「${tripLabel(near.spot.trip_id)}」，相距 ${Math.round(near.meters)} 公尺，仍可儲存`
+          : '');
+      }
+
+      linkButton?.addEventListener('click', () => applyMapsLink(linkInput.value));
+      // 從剪貼簿直接讀，保留分享文字的換行(單行輸入框會把換行吃掉)
+      linkInput?.addEventListener('paste', (e: ClipboardEvent) => applyMapsLink(e.clipboardData?.getData('text') || ''));
+      linkInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyMapsLink(linkInput.value);
+        }
+      });
+
       // 實作全域新增景點 Modal 控制器，支援帶入經緯度與地址
       openAddSpotModal = (initialData) => {
         if (!currentTripId) {
@@ -4178,6 +4329,8 @@ const initialCountryTrips = initialCountryId
         document.getElementById('spot-modal-title').textContent = '＋ 新增景點';
         document.getElementById('form-spot-id').value = '';
         document.getElementById('form-spot-place-id').value = '';
+        prepareSpotModalExtras(true);
+        lastGeocodedAddress = initialData?.address || '';
 
         // 清空頁面頂部的搜尋框並清除搜尋標記
         const searchInput = document.getElementById('travel-search-input');
@@ -4230,6 +4383,7 @@ const initialCountryTrips = initialCountryId
       });
 
       const closeSpotModal = () => {
+        linkSeq++;
         spotModal?.classList.remove('show');
         document.body.classList.remove('modal-open');
       };
@@ -4253,6 +4407,7 @@ const initialCountryTrips = initialCountryId
               const location = results[0].geometry.location;
               spotLatInput.value = location.lat().toString();
               spotLngInput.value = location.lng().toString();
+              lastGeocodedAddress = address;
 
               geoStatusIndicator.className = 'geo-status-indicator success';
               geoStatusIndicator.innerHTML = `🟢 解析成功！(經:${location.lng().toFixed(4)}, 緯:${location.lat().toFixed(4)})`;
@@ -4283,7 +4438,7 @@ const initialCountryTrips = initialCountryId
       // 地址欄失去焦點時觸發 Geocoding
       spotAddressInput?.addEventListener('blur', () => {
         const address = spotAddressInput.value.trim();
-        if (address) {
+        if (address && (address !== lastGeocodedAddress || !spotLatInput.value)) {
           performGeocoding(address);
         }
       });
@@ -4380,6 +4535,8 @@ const initialCountryTrips = initialCountryId
         document.getElementById('spot-modal-title').textContent = '✏️ 編輯景點';
         document.getElementById('form-spot-id').value = spot.id;
         document.getElementById('form-spot-place-id').value = spot.place_id || '';
+        prepareSpotModalExtras(false);
+        lastGeocodedAddress = spot.address || '';
 
         // 清空頁面頂部的搜尋框
         const searchInput = document.getElementById('travel-search-input');
@@ -4474,8 +4631,16 @@ const initialCountryTrips = initialCountryId
         const rating = status === 'visited' ? document.getElementById('spot-rating').value : null;
         const images = uploadedImagesCache;
 
+        // 編輯時維持景點原本的行程；新增時用下拉選單選的行程
+        const editingSpot = spotId ? spotsCache.find(s => String(s.id) === String(spotId)) : null;
+        const targetTripId = spotId ? (editingSpot ? editingSpot.trip_id : currentTripId) : spotTripSelect.value;
+        if (!spotId && !targetTripId) {
+          alert('請選擇所屬行程！');
+          return;
+        }
+
         const spotPayload = {
-          trip_id: currentTripId,
+          trip_id: targetTripId,
           name,
           place_id: placeId,
           spot_type_id: spotTypeId,
@@ -4529,7 +4694,9 @@ const initialCountryTrips = initialCountryId
             }
 
             console.log('🟢 [Save Spot] 新增成功，回傳資料:', data);
-            showToast('景點建立成功！');
+            showToast(String(targetTripId) === String(currentTripId)
+              ? '景點建立成功！'
+              : `已加入「${tripLabel(targetTripId)}」行程`);
             // 更新快取
             spotsCache.unshift(data);
           }

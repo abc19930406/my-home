@@ -41,12 +41,12 @@ import '../styles/import.css';
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
   import { fetchAllRows } from '../lib/fetch-all';
   import { escapeHtml } from '../lib/escape-html';
+  import { retry, resolveUrls } from '../lib/maps-link';
   import { readSavedPlaces, isSearchUrl, matchType, findNearbyDuplicate, normalizePrefecture } from '../lib/spot-import';
 
   const mapsKey = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY ?? '';
   const CACHE_KEY = 'spotImportCache.v1';
   const CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
-  const RESOLVE_URL = 'https://mapstools.googleapis.com/v1:resolveMapsUrls';
 
   (async () => {
     const supabase: any = getSupabaseBrowserClient();
@@ -79,7 +79,6 @@ import '../styles/import.css';
     });
 
     const progress = (text: string) => { $('imp-progress').textContent = text; };
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     // ---- 查詢暫存 ----
     function loadCache(): { ids: Record<string, any>; details: Record<string, any> } {
@@ -111,34 +110,6 @@ import '../styles/import.css';
         document.head.appendChild(script);
       });
       return ready.then(() => w.google.maps.importLibrary('places'));
-    }
-
-    async function retry<T>(task: () => Promise<T>, times = 4): Promise<T> {
-      for (let i = 0; ; i++) {
-        try {
-          return await task();
-        } catch (err: any) {
-          if (err?.fatal || i >= times - 1) throw err;
-          await sleep(1000 * 2 ** i);
-        }
-      }
-    }
-
-    async function resolveUrls(urls: string[]): Promise<(string | null)[]> {
-      return retry(async () => {
-        const res = await fetch(RESOLVE_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': mapsKey },
-          body: JSON.stringify({ urls }),
-        });
-        if (!res.ok) {
-          const err: any = new Error(`網址轉換失敗(HTTP ${res.status})`);
-          err.fatal = res.status === 403 || res.status === 400;
-          throw err;
-        }
-        const json = await res.json();
-        return urls.map((_, i) => json.entities?.[i]?.place?.split('/').pop() || null);
-      });
     }
 
     async function fetchDetail(Place: any, placeId: string) {
@@ -203,7 +174,7 @@ import '../styles/import.css';
         for (let i = 0; i < pending.length; i += 20) {
           progress(`轉換網址 ${Math.min(i + 20, pending.length)} / ${pending.length}`);
           const batch = pending.slice(i, i + 20);
-          const ids = await resolveUrls(batch.map((r) => r.url));
+          const ids = await resolveUrls(batch.map((r) => r.url), mapsKey);
           batch.forEach((r, j) => { if (ids[j]) cache.ids[urlKey(r.url)] = { id: ids[j], t: Date.now() }; });
           saveCache(cache);
         }

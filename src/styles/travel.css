@@ -880,6 +880,24 @@
   color: var(--travel-bg);
 }
 
+/* 貼連結新增景點 */
+.travel-link-row {
+  display: flex;
+  gap: 8px;
+}
+.travel-link-row input {
+  flex: 1;
+  min-width: 0;
+}
+.travel-link-row button {
+  white-space: nowrap;
+}
+.travel-link-notice {
+  font-size: 0.8rem;
+  color: var(--color-maybe);
+  line-height: 1.5;
+}
+
 /* 地理經緯度狀態 */
 .geo-status-indicator {
   font-size: 0.75rem;
