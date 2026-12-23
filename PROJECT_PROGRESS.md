@@ -1348,6 +1348,19 @@ commit：`0936f52`。
 
 ---
 
+### ✅ 行程與國家排序 + 預設行程（2026-12-23，已結案）
+
+commit：`7e6b939`（讀取端）、`df15c6f`（行程排序與預設）、`3e9aefc`（國家排序）。
+
+- **行程順序**：依國家順序 → `trips.sort_order` → `created_at`。行程列旁「排序」按鈕（僅管理員），視窗內 ↑↓ 調整、★ 設定/取消預設
+- **預設行程**：`trips.is_default`，全站最多一筆（部分唯一索引）。進頁面先打開它；切到它的國家也打開它；沒有預設則開依順序第一個有行程的國家的第一趟。星號只有管理員看得到
+- **國家排序**：沿用收藏頁「管理國家」的 ↑↓，改為整批重新編號並檢查受影響筆數，行程頁國家列即時更新
+- **初始畫面**：國家列與行程按鈕不再於建置時預先渲染，改為「載入中」後由瀏覽器畫出
+- **共用規則**：`src/lib/trip-order.ts`（行程頁、收藏頁、`/import` 共用）
+- **驗收**：任務書 a–j 使用者實測全部通過
+
+---
+
 ## 二、規劃中功能（尚未開始）
 
 ### /trip 整合頁面後續開發（詳見 PROJECT_ARCHITECTURE_V2.md）
@@ -1427,7 +1440,7 @@ commit：`0936f52`。
 | japan_items | 日本收藏品項（含 owner_wishlist、owner_quantity、trip_id、country_id、created_by） | ✅（2026-09-16 新增 country_id，MC-1；2026-09-17 新增 created_by，MC-5a） |
 | allowed_users | 日本收藏白名單 | ✅ |
 | wishlist_items | 朋友/家人願望清單（含 quantity） | ✅ |
-| trips | 旅行行程（含 country_id、note） | ✅（2026-09-16 新增 country_id，MC-1；2026-09-25 新增 note 行程注意事項） |
+| trips | 旅行行程（含 country_id、note、sort_order、is_default） | ✅（2026-09-16 新增 country_id，MC-1；2026-09-25 新增 note 行程注意事項；2026-12-23 新增 sort_order、is_default） |
 | spots | 旅行景點（含 spot_type_id、spot_subtype_id、place_id） | ✅ |
 | spot_types | 景點主類型（含 is_chain_store） | ✅ |
 | spot_subtypes | 景點子類型（含 is_chain_store） | ✅ |
