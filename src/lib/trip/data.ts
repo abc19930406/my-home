@@ -225,9 +225,38 @@ export async function updateTrip(id: string, changes: Partial<Trip>): Promise<Tr
   return expect<Trip>(await supabase.from('trips').update(changes).eq('id', id).select('*'), 1)[0];
 }
 
-export async function uploadPhoto(file: File): Promise<string> {
+export async function uploadPhoto(file: File, bucket = PHOTO_BUCKET): Promise<string> {
   const path = `${crypto.randomUUID()}.${file.name.split('.').pop()}`;
-  const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, file);
+  const { error } = await supabase.storage.from(bucket).upload(path, file);
   if (error) throw new Error(error.message);
-  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+  return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+}
+
+// ---- 收藏 ----
+
+export async function updateItems(ids: string[], changes: Partial<Item>): Promise<Item[]> {
+  return expect<Item>(await supabase.from('japan_items').update(changes).in('id', ids).select('*'), ids.length);
+}
+
+export async function insertItem(item: Partial<Item>): Promise<Item> {
+  return expect<Item>(await supabase.from('japan_items').insert([item]).select('*'), 1)[0];
+}
+
+export async function deleteItem(id: string): Promise<void> {
+  const result = await supabase.from('japan_items').delete().eq('id', id).select('id');
+  // 外鍵擋下(23503)時給看得懂的說明
+  if (result.error?.code === '23503') throw new Error('有朋友標了想買，資料庫不讓刪除');
+  expect(result, 1);
+}
+
+export async function insertWish(wish: Partial<Wish>): Promise<Wish> {
+  return expect<Wish>(await supabase.from('wishlist_items').insert([wish]).select('*'), 1)[0];
+}
+
+export async function updateWish(itemId: string, userId: string, changes: Partial<Wish>): Promise<Wish> {
+  return expect<Wish>(await supabase.from('wishlist_items').update(changes).eq('japan_item_id', itemId).eq('user_id', userId).select('*'), 1)[0];
+}
+
+export async function deleteWish(itemId: string, userId: string): Promise<void> {
+  expect(await supabase.from('wishlist_items').delete().eq('japan_item_id', itemId).eq('user_id', userId).select('id'), 1);
 }

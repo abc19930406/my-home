@@ -1,6 +1,7 @@
 // 收藏頁：範圍、搜尋、分類、圖鑑(TRIP_REDESIGN_SPEC 4.9)。
 import { safeHttpUrl } from '../escape-html';
-import { categoryLabel, filterItems, inScope, RECOMMENDED, rootOf, scopeCountry } from './items';
+import { categoryLabel, filterItems, inScope, myQty, othersOf, RECOMMENDED, rootOf, scopeCountry } from './items';
+import { canAddItem, canWish } from './permissions';
 import { closeSheets, openSheet } from './sheet';
 import { render, state, trip } from './store';
 import type { Item, Shelf } from './types';
@@ -44,7 +45,8 @@ function renderBar(bar: HTMLElement, shelf: Shelf, base: Item[]) {
   if (!$('#ta-iq', bar)) {
     bar.innerHTML = `<div class="ta-search"><div class="ta-sbox">${icon('search')}
 <input id="ta-iq" type="search" autocomplete="off" enterkeyhint="search" placeholder="搜尋品名或備註" aria-label="搜尋收藏">
-<button type="button" data-a="item-clearq" aria-label="清除搜尋">${icon('x')}</button></div></div>
+<button type="button" data-a="item-clearq" aria-label="清除搜尋">${icon('x')}</button></div>
+<button type="button" class="ta-ghost ta-sq" data-a="item-new" aria-label="新增品項">${icon('plus')}</button></div>
 <div data-slot="chips"></div>`;
     const input = $<HTMLInputElement>('#ta-iq', bar)!;
     const apply = () => {
@@ -60,6 +62,7 @@ function renderBar(bar: HTMLElement, shelf: Shelf, base: Item[]) {
   const input = $<HTMLInputElement>('#ta-iq', bar)!;
   if (document.activeElement !== input) input.value = state.items.q;
   $('[data-a="item-clearq"]', bar)!.hidden = !state.items.q;
+  $('[data-a="item-new"]', bar)!.hidden = !canAddItem(state.identity, countryOf());
 
   const slot = $('[data-slot="chips"]', bar)!;
   const scrolls = [...slot.children].map((c) => c.scrollLeft);
@@ -87,25 +90,49 @@ ${recommended || f.recommend ? chip(`${RECOMMENDED} <small>${recommended}</small
 ${subs.length ? `<div class="ta-chips ta-subchips" role="group" aria-label="子分類">${subs.map(({ c, n }) => chip(`${esc(c.name)} <small>${n}</small>`, 'item-sub', String(c.id), same(f.sub, c.id))).join('')}</div>` : ''}`;
 }
 
+// 訪客看得到愛心(按了出現登入)；登入後沒有權限的不顯示，標過但權限被收回的仍可取消
+export function heart(i: Item, shelf: Shelf) {
+  const viewer = { userId: state.identity.userId, isAdmin: state.identity.isAdmin };
+  const on = !!viewer.userId && myQty(i, shelf.wishes, viewer) > 0;
+  if (viewer.userId && !on && !canWish(state.identity, i)) return '';
+  return `<button type="button" class="ta-heart${on ? ' ta-on' : ''}" data-a="wish" data-v="${esc(i.id)}" aria-pressed="${on}" aria-label="想買 ${esc(i.name)}">${icon(on ? 'heart-filled' : 'heart')}</button>`;
+}
+
 function card(i: Item, shelf: Shelf) {
   const id = esc(i.id);
-  return `<li class="ta-item"><button type="button" class="ta-pic" data-a="item" data-v="${id}" aria-label="${esc(i.name)}">${itemImage(i)}</button>
-<button type="button" class="ta-itemtext" data-a="item" data-v="${id}" tabindex="-1" aria-hidden="true"><span class="ta-nm">${esc(i.name)}</span><span class="ta-mt">${esc(categoryLabel(shelf.categories, i.category_id))}</span></button></li>`;
+  const asked = state.identity.isAdmin ? othersOf(shelf.wishes, i.id, state.identity.userId).reduce((n, w) => n + (w.quantity || 1), 0) : 0;
+  return `<li class="ta-item" data-i="${id}"><button type="button" class="ta-pic" data-a="item" data-v="${id}" aria-label="${esc(i.name)}">${itemImage(i)}</button>${heart(i, shelf)}
+<button type="button" class="ta-itemtext" data-a="item" data-v="${id}" tabindex="-1" aria-hidden="true"><span class="ta-nm">${esc(i.name)}</span><span class="ta-mt">${esc(categoryLabel(shelf.categories, i.category_id))}${asked ? `・朋友要 ${asked} 個` : ''}</span></button></li>`;
 }
+
+const drawn = new WeakMap<Element, string>(); // 每張卡片目前畫的內容
 
 function renderGrid(panel: HTMLElement, shelf: Shelf, base: Item[]) {
   const f = state.items;
   const list = filterItems(base, f, shelf.categories);
   if (list.length) {
-    panel.innerHTML = `<ul class="ta-grid">${list.map((i) => card(i, shelf)).join('')}</ul>`;
+    const html = list.map((i) => card(i, shelf));
+    const ul = $('.ta-grid', panel);
+    // 同一批品項只換掉內容變了的卡片，圖片不會整頁重閃
+    if (ul && ul.children.length === list.length && list.every((i, n) => (ul.children[n] as HTMLElement).dataset.i === String(i.id))) {
+      [...ul.children].forEach((li, n) => {
+        if (drawn.get(li) === html[n]) return;
+        li.outerHTML = html[n];
+        drawn.set(ul.children[n], html[n]);
+      });
+      return;
+    }
+    panel.innerHTML = `<ul class="ta-grid">${html.join('')}</ul>`;
+    [...$('.ta-grid', panel)!.children].forEach((li, n) => drawn.set(li, html[n]));
     return;
   }
   const filtered = !!(f.q || f.cat || f.recommend);
+  const add = canAddItem(state.identity, countryOf()) ? '<button type="button" class="ta-main" data-a="item-new">新增品項</button>' : '';
   panel.innerHTML = empty(
     'shopping-bag',
     f.q ? '找不到這個品項' : '這裡還沒有收藏',
     f.q ? '換個關鍵字，或切到其他範圍看看。' : '換個分類或範圍看看。',
-    filtered ? '<button type="button" class="ta-main" data-a="item-clear">清除條件</button>' : ''
+    filtered ? '<button type="button" class="ta-main" data-a="item-clear">清除條件</button>' : add
   );
 }
 

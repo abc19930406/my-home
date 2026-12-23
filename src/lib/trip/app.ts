@@ -13,6 +13,7 @@ import { initialSelection } from '../trip-order';
 import { openSpot } from './spot-detail';
 import { openSpotFormAt } from './spot-form';
 import './spot-bulk';
+import './item-form';
 import './item-sheet';
 import './trip-switcher';
 import { renderItems } from './view-items';
