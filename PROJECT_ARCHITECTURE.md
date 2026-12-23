@@ -268,11 +268,12 @@ if (!session) {
 改版中的行程頁,第 6 階段才換到 `/trip`。和上面 `/trip` 的廣播機制無關,不使用 `auth-state-changed` 與 `window.__latestAuthState`。
 
 - **單一 auth 入口**:只有 `src/pages/trip-new.astro` 呼叫 `getSession()` / `onAuthStateChange()`,把使用者交給 `startApp().setUser()`;回呼內用 `setTimeout` 延後查詢,避免卡住 supabase-js
-- **模組**(`src/lib/trip/`):`app.ts` 進入點;`store.ts` 狀態、網址、快取;`data.ts` 是唯一的 Supabase 讀寫處,每個寫入核對受影響筆數;`write.ts` 包裝寫入(離線擋下、失敗重讀);`sheet.ts` 所有面板、返回鍵、提示與復原;`area/geo/cluster/maps-url/permissions/spot-filter.ts` 是純函式,測試在 `tests/trip/`(`node --test "tests/trip/*.test.mjs"`)
+- **模組**(`src/lib/trip/`):`app.ts` 進入點;`store.ts` 狀態、網址、快取;`data.ts` 是唯一的 Supabase 讀寫處,每個寫入核對受影響筆數;`spot-move.ts` 是搬到別趟與復原(批次列與編輯表單共用);`write.ts` 包裝寫入(離線擋下、失敗重讀);`sheet.ts` 所有面板、返回鍵、提示與復原;`area/geo/cluster/maps-url/permissions/spot-filter.ts` 是純函式,測試在 `tests/trip/`(`node --test "tests/trip/*.test.mjs"`)
 - **畫面**:字串樣板 + `escapeHtml`,點擊用 `data-a` 委派。新增動作就在 `actions` 登記
 - **下拉刷新**:根元素加 `data-no-ptr`,`Layout.astro` 的下拉刷新會略過
 - **快取**:`localStorage` 的 `trip-cache-v1` 只存公開內容(不存 `is_private`),登出清掉;讀不到伺服器時唯讀顯示
 - 每個檔案不超過 600 行
+- **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱
 
@@ -295,7 +296,7 @@ if (!session) {
 | income_categories | 收入來源（動態管理） |
 | expense_categories | 支出分類（動態管理） |
 | japan_categories | 日本收藏分類（兩層） |
-| japan_items | 日本收藏品項（含 owner_wishlist、owner_quantity、trip_id；trip_id NULL=一般收藏，有值=歸屬該行程，見 PROJECT_ARCHITECTURE_V2.md 第四節） |
+| japan_items | 日本收藏品項（含 owner_wishlist、owner_quantity、trip_id；trip_id NULL=一般收藏，有值=歸屬該行程，見 PROJECT_ARCHITECTURE_V2.md 第四節）；`purchased_at`＝買到了(2026-12-23 新增欄位,畫面第 4 階段) |
 | allowed_users | 日本收藏白名單（email + display_name） |
 | wishlist_items | 朋友/家人願望清單（含 quantity） |
 | trips | 旅行行程 |
@@ -303,12 +304,15 @@ if (!session) {
 | spot_types | 景點主類型（含 is_chain_store、is_lodging；僅管理員可寫） |
 | spot_subtypes | 景點子類型（關聯 spot_types，含 is_chain_store） |
 | trip_days | 每日行程（關聯 trips） |
-| day_spots | 每天景點安排（關聯 trip_days + spots） |
+| trip_schedule | 行程出發日(2026-12-23 新增),只有站長和該行程協作者可讀 |
+| day_spots | 每天景點安排（關聯 trip_days + spots）；`is_done`＝到了(2026-12-23 新增欄位,畫面第 3 階段) |
 | travel_coupons | 優惠券，全站共用（✅ UI 已上線） |
 | travel_subway_maps | 地鐵圖，全域分類庫（✅ 已調整，新增 category 欄位；trip_id 停用不刪，留待階段 9） |
 | trip_subway_categories | ✅ 已上線，行程關聯地鐵圖分類 |
 | spot_transport_routes | ✅ 已上線，景點間交通方式（含行程模式內嵌區塊） |
 | trip_collaborators | ✅ 已上線，行程協作者權限（can_edit_wishlist、can_edit_itinerary 皆已在對應表 RLS 生效） |
+
+**新增資料表要在同一段 SQL 明確 `grant`**:Supabase 2026-10-30 起,`public` 的新表不再自動開放給 `anon`／`authenticated`,只寫 RLS 政策網站仍會讀寫不到。
 
 > 完整的 /trip 整合頁面資料庫異動細節，請見 PROJECT_ARCHITECTURE_V2.md 第七節。
 

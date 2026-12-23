@@ -167,6 +167,18 @@
 - 網頁以 `noindex` 上線、沒有入口連結,但**知道網址就打得開**;它沒有比 `/trip` 多出任何讀寫能力
 - 驗證:注入字串用假資料庫確認顯示原文、不執行;訪客身份對正式資料讀到的快取裡沒有不公開景點。站長帳號在正式站的寫入已用自建測試資料實測(驗完刪除);使用者手機實測照片上傳、Google 登入導回、登出後看不到住宿皆通過
 
+### 出發日、到了、買到了、搬到別趟(2026-12-23,改版規格第 2 階段)
+
+**資料庫異動**(SQL 全文見 `TRIP_REDESIGN_SPEC.md` 6.3,使用者已執行並以唯讀查詢確認):
+
+- 新表 `trip_schedule`(出發日):RLS 啟用,SELECT 限 `can_edit_trip(trip_id)`,INSERT/UPDATE/DELETE 限 `is_admin()`。明確授權:`anon` 只有 SELECT(沒有對應政策,讀到 0 筆)
+- `day_spots.is_done`、`japan_items.purchased_at` 只加欄位,沿用原表政策。`japan_items` 是公開可讀,所以 `purchased_at` 目前也公開(收緊規劃在規格 6.4,尚未做)
+- 新函式 `move_spots(uuid[], uuid)`:`security invoker`(照呼叫者的 RLS),`anon` 無執行權限;目標行程沒有編輯權就拒絕(用 `is not true`,身份缺 Email 時不會放行);任一景點搬不動就整批回復
+- 舊行程的 `day_spots` 全部移除;`spot_transport_routes` 只移除「一端搬走、一端留下」的,避免跨行程的走法
+- **住宿(不公開景點)搬到別趟後,可見對象變成目標行程的協作者**
+
+**權限模擬(使用者在 SQL Editor 執行,假資料用例外整段回復)**:訪客、一般朋友讀 `trip_schedule` 皆 0 筆;朋友呼叫搬移被擋;只有 A 行程權限的協作者讀到 1 筆、搬到 B 被擋且 3 個景點與安排原封不動;兩趟都有權限時搬 2 個成功。另以訪客金鑰實打 API:讀 `trip_schedule` 回 `[]`、呼叫 `move_spots` 回 401
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)
