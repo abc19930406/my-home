@@ -331,6 +331,7 @@ if (!session) {
 - japan_images（PUBLIC）
 - travel_images（PUBLIC）
   - `travel_images`/`post_images`（2026-12-23 起）：憑完整網址可開啟，但清單只有上傳者本人與站長讀得到
+  - `travel_images`/`post_images`/`japan_images` 的寫入由 `images_restrict_*` 政策限制（覆蓋、刪除限站長）。**新增上傳功能或開放新身份上傳時，要同步改 `images_restrict_insert`，否則會被擋**
 - travel_coupons（PUBLIC）
 - travel_subway_maps（PUBLIC）
 

@@ -154,7 +154,7 @@
 **剩餘風險(未處理)**:
 
 - ✅ 已修復(2026-12-23):`travel_images`、`post_images` 原本允許訪客列出所有檔案,有一張不公開住宿的照片因此看得到。移除兩條公開 SELECT 政策,改為 `travel_images_select_owner_admin`、`post_images_select_owner_admin`(登入者只讀得到自己上傳的,站長全部;使用者已執行)。驗證:訪客列出兩者皆 0 個,公開資料引用的 7 張照片照常打得開。儲存空間仍是 PUBLIC,**已知道完整網址的人仍打得開**
-- ⚠️ 未處理:`travel_images`、`post_images`、`japan_images` 的寫入政策只要求「已登入」,任何登入帳號可刪除或覆蓋檔案;是否開放註冊未查。免費方案無自動備份
+- ✅ 已修復(2026-12-23):`travel_images`、`post_images`、`japan_images` 的寫入政策原本只要求「已登入」,而註冊是開放的(Google 與 Email,`disable_signup=false`),陌生人也能上傳、覆蓋、刪除。使用者已執行三條 restrictive 政策 `images_restrict_insert`/`_update`/`_delete`,舊政策保留:上傳到 `travel_images` 限站長與可編輯任一行程的協作者、`japan_images` 限站長與國家協作者、`post_images` 限站長;覆蓋與刪除限站長。以 SQL 模擬訪客、陌生人、行程協作者、國家協作者、站長驗證上傳與覆蓋皆符合(刪除未實測,條件與覆蓋相同)。復原方式為刪除這三條政策。限制:檔名不含行程資訊,任一行程的協作者都能上傳
 - `day_spots` 仍公開,訪客看得到「某天有一站、幾點到」,看不到是哪裡
 - 行程注意事項、公開景點的備註、收藏備註若寫到飯店名稱,仍然公開
 
