@@ -153,7 +153,8 @@
 
 **剩餘風險(未處理)**:
 
-- ⚠️ `travel_images`、`post_images` 兩個儲存空間允許訪客列出檔案。**已確認**有一張不公開住宿的照片在 `travel_images`,訪客可列出並開啟
+- ✅ 已修復(2026-12-23):`travel_images`、`post_images` 原本允許訪客列出所有檔案,有一張不公開住宿的照片因此看得到。移除兩條公開 SELECT 政策,改為 `travel_images_select_owner_admin`、`post_images_select_owner_admin`(登入者只讀得到自己上傳的,站長全部;使用者已執行)。驗證:訪客列出兩者皆 0 個,公開資料引用的 7 張照片照常打得開。儲存空間仍是 PUBLIC,**已知道完整網址的人仍打得開**
+- ⚠️ 未處理:`travel_images`、`post_images`、`japan_images` 的寫入政策只要求「已登入」,任何登入帳號可刪除或覆蓋檔案;是否開放註冊未查。免費方案無自動備份
 - `day_spots` 仍公開,訪客看得到「某天有一站、幾點到」,看不到是哪裡
 - 行程注意事項、公開景點的備註、收藏備註若寫到飯店名稱,仍然公開
 

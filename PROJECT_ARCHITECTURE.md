@@ -327,9 +327,10 @@ if (!session) {
 
 ### Storage Buckets
 - post_media（PRIVATE，2026-07-11 新增，短文照片專用，見下方「短文照片私有化」章節）
-- post_images（PUBLIC，已停用，短文照片已全數搬遷至 post_media；舊檔案保留未刪除，不再被任何程式碼讀取）
+- post_images（PUBLIC，短文照片已全數搬遷至 post_media，舊檔案保留未刪除；`TripPlanner.astro` 景點照片上傳到 travel_images 失敗時仍會退到這裡）
 - japan_images（PUBLIC）
 - travel_images（PUBLIC）
+  - `travel_images`/`post_images`（2026-12-23 起）：憑完整網址可開啟，但清單只有上傳者本人與站長讀得到
 - travel_coupons（PUBLIC）
 - travel_subway_maps（PUBLIC）
 
