@@ -414,6 +414,8 @@ commit;
 
 ### 6.3 出發日、到了、買到了、搬移（第 2 階段）
 
+2026-12-23 對照正式資料庫後修訂：加上 `trip_schedule` 的授權語句、搬移函式的權限判斷改用 `is not true`。
+
 ```sql
 begin;
 
@@ -432,6 +434,12 @@ create policy "trip_schedule_update" on public.trip_schedule
   for update to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy "trip_schedule_delete" on public.trip_schedule
   for delete to authenticated using (public.is_admin());
+-- Supabase 2026-10-30 起新資料表不會自動開放給網站，要明確授權。
+-- 訪客只給讀取：上面沒有給訪客的政策，所以讀到 0 筆
+revoke all on public.trip_schedule from public, anon, authenticated;
+grant select on public.trip_schedule to anon;
+grant select, insert, update, delete on public.trip_schedule to authenticated;
+grant all on public.trip_schedule to service_role;
 
 -- 2. 每一站「到了」
 alter table public.day_spots
@@ -452,7 +460,8 @@ declare
   v_ids   uuid[];
   v_moved integer;
 begin
-  if not public.can_edit_trip(p_target_trip) then
+  -- 用 is not true：身份缺 Email 時函式回 null，寫成 if not 會直接略過
+  if public.can_edit_trip(p_target_trip) is not true then
     raise exception '沒有目標行程的編輯權限' using errcode = '42501';
   end if;
 
