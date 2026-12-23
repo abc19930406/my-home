@@ -252,6 +252,13 @@ if (!session) {
 
 `/trip` 是靜態頁。國家列、行程按鈕的順序與預設行程由管理員隨時調整,若在 frontmatter 預先畫進 HTML,訪客會先看到舊順序再跳成新的。這類畫面一律先放「載入中」,由瀏覽器讀到最新資料後才畫;規則集中在 `src/lib/trip-order.ts`。
 
+### 不公開景點與資料顯示規則(2026-12-23)
+
+- `spots.is_private = true` 的景點只有站長與該行程協作者讀得到(RLS)。前端不自行判斷,讀不到就是沒有;任何引用景點的畫面(每日行程、交通方式)都要能容忍景點不存在
+- `spots` 一律由瀏覽器讀取,不得在 frontmatter(建置時)讀取後寫進頁面;登入身份改變時要重讀
+- 資料庫與外部文字插入 HTML 前一律經 `escapeHtml()`,當連結用的網址經 `safeHttpUrl()`(皆在 `src/lib/escape-html.ts`)
+- 讀景點的伺服器端程式必須帶使用者的 token,不可使用會繞過 RLS 的金鑰
+
 ### 已知陷阱
 
 - **自動格式化工具誤刪風險**：曾發生 Antigravity 在移除 debug console.log 時，因 Prettier 格式化（單引號→雙引號）導致字串模糊比對誤判，意外把鄰近的 `window.__latestAuthState = ...` 賦值邏輯整段刪除。**任何牽涉這個快照機制的修改後，務必明確要求 Antigravity 完整顯示修改後的程式碼以供肉眼確認**，不能只信任「build 通過」的回報
@@ -277,8 +284,8 @@ if (!session) {
 | allowed_users | 日本收藏白名單（email + display_name） |
 | wishlist_items | 朋友/家人願望清單（含 quantity） |
 | trips | 旅行行程 |
-| spots | 旅行景點（含 spot_type_id、spot_subtype_id、place_id） |
-| spot_types | 景點主類型（含 is_chain_store） |
+| spots | 旅行景點（含 spot_type_id、spot_subtype_id、place_id、is_private） |
+| spot_types | 景點主類型（含 is_chain_store、is_lodging；僅管理員可寫） |
 | spot_subtypes | 景點子類型（關聯 spot_types，含 is_chain_store） |
 | trip_days | 每日行程（關聯 trips） |
 | day_spots | 每天景點安排（關聯 trip_days + spots） |

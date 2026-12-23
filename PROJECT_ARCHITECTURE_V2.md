@@ -71,6 +71,7 @@
 
 - ✅ 地圖模式 / 行程模式切換
 - ✅ 每日行程管理（新增/刪除/排序天數，景點排序）
+- ✅ **住宿不公開**（2026-12-23）：`spots.is_private`，表單「只給我和協作者看」，類型為住宿（`spot_types.is_lodging`）時自動打勾；行程模式不畫整趟景點標記
 - ✅ **連鎖店顯示/隱藏**：
   - `spot_types.is_chain_store`、`spot_subtypes.is_chain_store`
   - 任一為 true 即視為連鎖店
@@ -115,6 +116,8 @@
 - 行程子分頁（3.1 的「景點間內嵌交通方式」，M2，✅ 已上線）與交通查詢共用同一份 `spot_transport_routes` 資料；兩處互相刷新，交通查詢子分頁與行程子分頁皆可新增/編輯/刪除路線
 
 `spot_transport_routes` 表（✅ 已建立，2026-07-13）：`id`、`origin_spot_id`/`destination_spot_id`（皆 FK → `spots.id`，`ON DELETE CASCADE`，`CHECK` 不可相同）、`mode`（text NOT NULL）、`duration_minutes`（可空）、`cost`（text 可空，幣別格式自由）、`note`（可空）、`timetable_url`（可空）、`subway_map_category`（可空，對應 `travel_subway_maps.category`，非外鍵，僅字串比對）、`sort_order`、`created_at`。RLS：SELECT 開放；INSERT/UPDATE/DELETE 重用 `can_edit_trip((SELECT trip_id FROM spots WHERE id = origin_spot_id))`；INSERT/UPDATE 的 `WITH CHECK` 另加完整性——起點與終點的 `spots.trip_id` 必須相等，`trip_id` 為 NULL 的遺留景點因 NULL 比較特性（`NULL = NULL` 恆為 false）自然無法建立路線，屬預期行為。
+
+> 2026-12-23 起 SELECT 不再完全開放：起點或終點是讀不到的不公開景點時，該路線一起讀不到。
 
 ### 3.3 資源 ✅ 已全部上線（2026-07-13，V2 階段 5 任務一、二）
 
@@ -252,6 +255,7 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
   - `trip_days`/`spots`：INSERT/UPDATE/DELETE 改用 `can_edit_trip(trip_id)`；`spots.trip_id` 為 NULL 的遺留景點（見任務一盤點）因 `EXISTS` 子查詢比對 NULL 恆為 false，`can_edit_trip(NULL)` 只剩 `is_admin()` 會過，符合預期只有管理員能動
   - `day_spots`：寫入用 `can_edit_trip((SELECT trip_id FROM trip_days WHERE id = day_id))`；INSERT/UPDATE 的 `WITH CHECK` 額外檢查 `(SELECT trip_id FROM spots WHERE id = spot_id) = (SELECT trip_id FROM trip_days WHERE id = day_id)`——關閉任務一盤點 Q2 發現的「可把 A 行程景點塞進 B 行程某一天」漏洞，此檢查只擋新寫入，不影響既有資料
   - 四張表的 SELECT 政策完全不動（公開展示為刻意設計）
+    - 2026-12-23 起 `spots` 例外：`is_private` 的景點僅站長與該行程協作者可讀（`TRIP_REDESIGN_SPEC.md` 6.2）
   - **前端（`TripPlanner.astro`）**：新增 `canEditItinerary(tripId)` 判斷（管理員恆真，或協作者在該行程 `can_edit_itinerary=true`）；登入後查詢 `trip_collaborators` 取得自己在各行程的授權並快取；四個編輯進入點（新增景點、地圖點擊新增提示、新增一天、從想去清單選擇）從 `admin-only` 改為新的 `itinerary-edit-only`，由 `updateItineraryEditUI()` 依目前選中行程動態切換；天數排序/刪除、景點卡片編輯/刪除、每日行程項目移動/移除、地圖 InfoWindow 編輯鈕等原本內嵌 `isAdminUser` 的渲染邏輯，一併改用 `canEditItinerary(currentTripId)`；監聽 `trip-changed` 事件在切換行程時重新評估；行程本身建立/改名/刪除、協作者管理、管理類型維持 `admin-only` 不變
   - 授權撤銷生效時機：資料庫層即時（下一次寫入就被拒），前端 UI 允許在重新整理或切換行程時更新，不做即時推播
 - ✅ **can_edit_wishlist 已落實生效（2026-07-13，V2 階段 4 任務三）**：
@@ -297,6 +301,8 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 | trips | 新增 `note`（text，可空）：行程注意事項 | ✅ 已完成（2026-09-25） |
 | day_spots | 新增 `arrival_time`（time，可空）、`stay_minutes`（int，可空）：景點抵達時間/預計停留 | ✅ 已完成（2026-09-25） |
 | trips | 新增 `sort_order`（int，同國家內順序）、`is_default`（boolean，部分唯一索引保證全站最多一筆） | ✅ 已完成（2026-12-23） |
+| spots | 新增 `is_private` boolean；restrictive SELECT 政策；住宿自動設為不公開的觸發器 | ✅ 已完成（2026-12-23） |
+| spot_types / spot_subtypes | `spot_types` 新增 `is_lodging`；兩表寫入限管理員 | ✅ 已完成（2026-12-23） |
 
 ### 7.3 Storage Buckets
 

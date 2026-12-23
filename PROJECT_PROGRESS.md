@@ -1361,6 +1361,19 @@ commit：`7e6b939`（讀取端）、`df15c6f`（行程排序與預設）、`3e9a
 
 ---
 
+### 🟡 改版第 0 階段：住宿不公開 + 現有問題修正（2026-12-23，程式與 SQL 完成，待使用者驗收）
+
+規格：`TRIP_REDESIGN_SPEC.md` 第 10 節。commit：`4c36692`（不依賴資料庫）、`647d132`（勾選框）。
+
+- **住宿不公開**：只有站長與該行程協作者讀得到（RLS）；景點表單新增「只給我和協作者看」，類型選住宿自動打勾。新增或改成住宿時資料庫一律設為不公開，要公開需儲存後再編輯取消
+- **安全修正**：資料庫文字轉義、外部連結只放行 http/https
+- **協作者登入**：只有協作權限的帳號不再被收藏頁登出，行程頁顯示「登出」
+- **行程模式**：換行程不再疊上整趟景點標記
+- **舊版畫面**：訪客看到的是「少一站」，不顯示「這一站不公開」（新版才補）
+- **待驗收**：規格第 0 階段的 7 項驗收標準
+
+---
+
 ## 二、規劃中功能（尚未開始）
 
 ### /trip 整合頁面後續開發（詳見 PROJECT_ARCHITECTURE_V2.md）
@@ -1441,8 +1454,8 @@ commit：`7e6b939`（讀取端）、`df15c6f`（行程排序與預設）、`3e9a
 | allowed_users | 日本收藏白名單 | ✅ |
 | wishlist_items | 朋友/家人願望清單（含 quantity） | ✅ |
 | trips | 旅行行程（含 country_id、note、sort_order、is_default） | ✅（2026-09-16 新增 country_id，MC-1；2026-09-25 新增 note 行程注意事項；2026-12-23 新增 sort_order、is_default） |
-| spots | 旅行景點（含 spot_type_id、spot_subtype_id、place_id） | ✅ |
-| spot_types | 景點主類型（含 is_chain_store） | ✅ |
+| spots | 旅行景點（含 spot_type_id、spot_subtype_id、place_id、is_private） | ✅（2026-12-23 新增 is_private） |
+| spot_types | 景點主類型（含 is_chain_store、is_lodging） | ✅（2026-12-23 新增 is_lodging，寫入改為僅管理員） |
 | spot_subtypes | 景點子類型（含 is_chain_store） | ✅ |
 | trip_days | 每日行程（關聯 trips） | ✅ |
 | day_spots | 每天景點安排（關聯 trip_days + spots；含 arrival_time、stay_minutes） | ✅（2026-09-25 新增抵達時間/預計停留） |
@@ -1500,6 +1513,8 @@ commit：`7e6b939`（讀取端）、`df15c6f`（行程排序與預設）、`3e9a
 4. **V3-3：讀書筆記本體 CRUD**（筆記新增/編輯/刪除、標籤、圖片上傳）：V3-1（資料地基，2026-08-06）、V3-2（出處/主題管理，2026-08-06）已完成，V3-3 尚未開始，模組目前暫停中
 5. ~~**`cards` 表寫入權限收緊**~~ **✅ 2026-09-26 已完成**：UPDATE 政策由「任何登入帳號」改為 `is_admin()`（INSERT/DELETE 本無政策），管理頁 Modal 補寫入筆數檢查（`86900aa`），詳見 `SECURITY_AUDIT.md`「cards」小節
 6. ~~**Google 地圖金鑰拆分**~~ **✅ 2026-12-21 已完成**：網頁用金鑰鎖定網站網址，伺服器端改用 `GOOGLE_MAPS_SERVER_KEY`（`0a40a40`），詳見「一、已完成功能」對應小節
+7. **改版第 0 階段驗收**（2026-12-23）：完成後才開始第 1 階段（`TRIP_REDESIGN_SPEC.md`）
+8. **照片儲存空間可被訪客列出**（2026-12-23 發現）：`travel_images`/`post_images`；不公開景點附照片時才有影響，是否收緊待決定
 
 未來構想（食記、年度回顧、作品集、書籤收藏、習慣打卡、旅行地圖每日行程升級為 Google Maps Directions API 真實路線）記錄於下方「二、規劃中功能」的「其他規劃中功能」，尚未排入優先順序，不列入此清單。
 

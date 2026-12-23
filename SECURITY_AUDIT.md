@@ -107,7 +107,7 @@
 
 - **未修改任何 RLS**。匯入頁的管理員檢查(比對 `PUBLIC_ADMIN_EMAIL`)是 UI 層;實際寫入邊界仍是 `spots` 既有的 `can_edit_trip()`,沒有新增任何帳號原本沒有的能力
 - **CSV 不上傳、不進 repo**:只在瀏覽器解析;`.gitignore` 已加 `*.csv`。送出瀏覽器的資料:地圖網址(Google Resolution API)、`place_id`(Places API)、轉換失敗時的地點名稱(名稱搜尋),以及勾選匯入的欄位(Supabase)
-- ⚠️ **匯入的景點是公開資料**:`spots` SELECT 開放所有人(既有刻意設計),匯入的地點與備註任何人打開 `/trip` 都看得到
+- ⚠️ **匯入的景點是公開資料**:`spots` SELECT 開放所有人(既有刻意設計),匯入的地點與備註任何人打開 `/trip` 都看得到。例外(2026-12-23 起):住宿類型與標為不公開的景點,見下方「住宿不公開」
 - 查詢結果暫存於管理員瀏覽器 localStorage(30 天,頁面有清除鈕,登出不會自動清)
 - 外部字串顯示一律經 `escapeHtml()`(已抽到 `src/lib/escape-html.ts`,與行程頁共用)
 - 前端金鑰 `PUBLIC_GOOGLE_MAPS_KEY` 的 API 限制清單新增了 Maps Experience agent tools API;網站來源限制已於 2026-12-21 補上,見下方「Google 地圖金鑰拆分」
@@ -133,6 +133,29 @@
 
 - **未修改任何 RLS**。`trips`、`countries` 寫入原本就僅 `is_admin()`,排序與預設按鈕僅管理員顯示(UI 層)
 - 寫入一律檢查受影響筆數(RLS 擋下時不回錯誤、只更新 0 筆);原本國家排序沒有檢查,已補上
+
+### 住宿不公開與前端安全修正(2026-12-23,改版規格第 0 階段)
+
+**RLS 與 schema 異動**(SQL 全文見 `TRIP_REDESIGN_SPEC.md` 6.2,使用者已執行,住宿 8 = 不公開 8):
+
+- `spot_types.is_lodging`、`spots.is_private`;觸發器 `spots_lodging_private` 讓新增或改成住宿的景點一律不公開(不會自動改回公開)
+- `spots` 加 restrictive SELECT:訪客只讀得到 `not is_private`;登入者另可讀自己 `can_edit_trip(trip_id)` 的不公開景點
+- `spot_transport_routes` 加 restrictive SELECT:起點或終點讀不到的路線一起讀不到
+- `spot_types`/`spot_subtypes` 的寫入加 restrictive `is_admin()`。原本任何登入帳號都能增刪改(第四節矩陣所列的 LOW 風險),已關閉
+
+**前端修正**(`4c36692`、`647d132`):
+
+- `TripPlanner.astro`/`JapanCollection.astro` 插入 HTML 的資料庫與外部文字一律經 `escapeHtml()`,外部連結經 `safeHttpUrl()` 只放行 http/https。朋友可寫入的想買清單名稱原本未轉義
+- 建置時不再讀取 `spots`;登入身份改變時重讀景點
+- 收藏頁登入改為白名單、行程協作者、國家協作者任一即放行(UI 層,寫入邊界仍是 RLS)
+
+**驗證(訪客身份)**:用 id 與 `is_private` 查住宿皆 0 筆;程式用到的所有資料表、正式站網頁與腳本、建置產物、git 歷史都找不到住宿名稱與地址;舊 Vercel 部署網址需登入 Vercel 或已 404。帳號別的驗收待使用者實測
+
+**剩餘風險(未處理)**:
+
+- `travel_images`、`post_images` 兩個儲存空間允許訪客列出檔案;不公開景點若附照片,照片本身仍可被看到
+- `day_spots` 仍公開,訪客看得到「某天有一站、幾點到」,看不到是哪裡
+- 行程注意事項、公開景點的備註、收藏備註若寫到飯店名稱,仍然公開
 
 ---
 
