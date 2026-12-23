@@ -3,14 +3,14 @@ import { initialSelection, sortTrips } from '../trip-order';
 import { areaOf } from './area';
 import { canEditTrip, GUEST, type Identity } from './permissions';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
-import type { Data, DaySpot, Spot, SpotSubtype, SpotType, Trip, TripDay } from './types';
+import type { Data, DaySpot, Route, Spot, SpotSubtype, SpotType, Trip, TripDay } from './types';
 
 export type Tab = 'plan' | 'spots' | 'items' | 'more';
 const TABS: Tab[] = ['plan', 'spots', 'items', 'more'];
 const CACHE_KEY = 'trip-cache-v1';
 const HUES = ['#3E6B8A', '#B5642B', '#87507B', '#4C7A5E', '#6F6459'];
 
-export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [] });
+export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {} });
 
 export const state = {
   phase: 'loading' as 'loading' | 'ready' | 'failed',
@@ -19,7 +19,8 @@ export const state = {
   identity: GUEST as Identity,
   tab: 'spots' as Tab,
   tripId: null as string | null,
-  day: 0,
+  day: 0, // 行程頁：0 是總覽
+  planMap: true, // 手機的行程頁地圖可以收起來
   filters: { ...NO_FILTERS } as Filters,
   showChain: false,
   by: 'area' as GroupBy,
@@ -45,6 +46,13 @@ export const daysOf = (tripId: unknown): TripDay[] =>
 export const stopsOf = (dayId: unknown): DaySpot[] =>
   state.data.daySpots.filter((x) => same(x.day_id, dayId)).sort((a, b) => a.order_index - b.order_index);
 export const canEdit = () => canEditTrip(state.identity, state.tripId);
+export const startDateOf = (tripId: unknown): string => state.data.schedules[String(tripId)] ?? '';
+
+// 兩站之間存的走法(有方向)
+export const routesBetween = (from: unknown, to: unknown): Route[] =>
+  state.data.routes
+    .filter((r) => same(r.origin_spot_id, from) && same(r.destination_spot_id, to))
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
 
 export function dayNumbersOf(spotId: unknown): number[] {
   return state.data.daySpots
@@ -98,6 +106,7 @@ export function removeSpots(ids: string[]) {
   const gone = new Set(ids.map(String));
   state.data.spots = state.data.spots.filter((s) => !gone.has(String(s.id)));
   state.data.daySpots = state.data.daySpots.filter((x) => !gone.has(String(x.spot_id)));
+  state.data.routes = state.data.routes.filter((r) => !gone.has(String(r.origin_spot_id)) && !gone.has(String(r.destination_spot_id)));
   if (state.currentId && gone.has(state.currentId)) state.currentId = null;
 }
 
@@ -105,6 +114,11 @@ export const removeDaySpots = (ids: string[]) => {
   const gone = new Set(ids.map(String));
   state.data.daySpots = state.data.daySpots.filter((x) => !gone.has(String(x.id)));
 };
+
+export function upsertDaySpots(rows: DaySpot[]) {
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
+  state.data.daySpots = state.data.daySpots.map((x) => byId.get(String(x.id)) ?? x);
+}
 
 // 放回剛移出的安排時不帶原本的 id，讓資料庫重新編號
 export const asNewRows = (rows: DaySpot[]) => rows.map(({ id: _id, created_at: _created, ...rest }) => rest as Partial<DaySpot>);
@@ -133,7 +147,8 @@ export function writeUrl() {
   const p = new URLSearchParams();
   if (state.tripId) p.set('trip', String(state.tripId));
   p.set('tab', state.tab);
-  if (state.day) p.set('day', String(state.day));
+  // 行程頁連總覽(0)也記下來，重新整理才會停在原位
+  if (state.tab === 'plan' || state.day) p.set('day', String(state.day));
   if (state.openSpotId) p.set('spot', String(state.openSpotId));
   // OAuth 導回時的 #access_token 要等 supabase 讀走，不可先抹掉
   window.history.replaceState(window.history.state, '', `${window.location.pathname}?${p}${window.location.hash}`);
@@ -155,7 +170,10 @@ export function applyUrl(url: ReturnType<typeof readUrl>) {
 export function saveCache() {
   try {
     const spots = state.data.spots.filter((s) => s.is_private !== true);
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots }));
+    // 不存出發日；走法的說明可能提到住宿，兩端都是公開景點的才存
+    const open = new Set(spots.map((s) => String(s.id)));
+    const routes = state.data.routes.filter((r) => open.has(String(r.origin_spot_id)) && open.has(String(r.destination_spot_id)));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {} }));
   } catch {
     // 容量不足或瀏覽器禁用儲存時略過
   }

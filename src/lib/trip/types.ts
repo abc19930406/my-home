@@ -65,7 +65,24 @@ export interface DaySpot {
   day_id: string;
   spot_id: string;
   order_index: number;
-  [extra: string]: unknown; // arrival_time 等欄位原樣保留，移出後按復原時要放回去
+  arrival_time?: string | null;
+  stay_minutes?: number | null;
+  is_done?: boolean | null;
+  [extra: string]: unknown; // 其他欄位原樣保留，移出後按復原時要放回去
+}
+
+export interface Route {
+  id: string;
+  origin_spot_id: string;
+  destination_spot_id: string;
+  mode: string;
+  duration_minutes?: number | null;
+  cost?: string | null;
+  note?: string | null;
+  timetable_url?: string | null;
+  subway_map_category?: string | null;
+  sort_order?: number | null;
+  created_at?: string | null;
 }
 
 export interface Data {
@@ -76,4 +93,6 @@ export interface Data {
   spots: Spot[];
   days: TripDay[];
   daySpots: DaySpot[];
+  routes: Route[];
+  schedules: Record<string, string>; // 行程 id → 出發日 'YYYY-MM-DD'。只有站長和協作者讀得到
 }

@@ -35,6 +35,8 @@ export async function moveWithUndo(ids: string[], targetId: string, options: Mov
       await moveSpots(ids, targetId);
       place(ids, targetId);
       removeDaySpots(snapshot.daySpots.map((x) => String(x.id)));
+      const gone = new Set(snapshot.routes.map((r) => String(r.id)));
+      state.data.routes = state.data.routes.filter((r) => !gone.has(String(r.id)));
       if (state.currentId && ids.includes(state.currentId)) state.currentId = null;
     },
     options.button
@@ -49,7 +51,7 @@ export async function moveWithUndo(ids: string[], targetId: string, options: Mov
       await moveSpots(ids, sourceId);
       place(ids, sourceId);
       state.data.daySpots.push(...(await insertDaySpots(asNewRows(snapshot.daySpots))));
-      await insertRoutes(snapshot.routes);
+      state.data.routes.push(...(await insertRoutes(snapshot.routes)));
     });
   });
   return true;

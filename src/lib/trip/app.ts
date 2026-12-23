@@ -14,6 +14,7 @@ import { openSpot } from './spot-detail';
 import { openSpotFormAt } from './spot-form';
 import './spot-bulk';
 import './trip-switcher';
+import { renderPlan } from './view-plan';
 import { openStack, renderSpots, resetBar, selectOnMap, type Frame } from './view-spots';
 import { $, actions, empty, esc, icon } from './ui';
 import { setReload } from './write';
@@ -71,9 +72,14 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     renderFrame();
     get('notice').innerHTML = notices();
 
-    const spots = state.phase === 'ready' && state.tab === 'spots' && !!state.tripId;
+    const ready = state.phase === 'ready' && !!state.tripId;
+    const spots = ready && state.tab === 'spots';
     frame.view.dataset.map = spots ? 'on' : 'off';
-    if (!spots) {
+    if (ready && state.tab === 'plan') {
+      resetBar();
+      frame.float.innerHTML = '';
+      renderPlan(frame);
+    } else if (!spots) {
       resetBar();
       frame.bar.innerHTML = frame.float.innerHTML = frame.mapui.innerHTML = '';
       if (state.phase === 'loading') {
@@ -171,6 +177,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
   render();
   void initMap(get('map'), {
     select: selectOnMap,
+    open: (id) => actions.spot(id, document.body),
     stack: openStack,
     longPress: (point) => void openSpotFormAt(point),
     notice: (message) => toast(message),
