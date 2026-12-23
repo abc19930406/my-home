@@ -3,7 +3,9 @@ import '../styles/global.css';
 import { getSiteTitle } from '../lib/site-title';
 
 // 分頁標題：「頁面名 | 站名」；站名讀共用資料來源(status.site_title)，各頁只傳頁面名；未傳則只顯示站名
-const { title } = Astro.props;
+// viewportFit、noindex 只給需要的頁面傳(目前是 /trip-new)，不傳的頁面輸出不變
+const { title, viewportFit = false, noindex = false } = Astro.props;
+const viewport = `width=device-width, initial-scale=1.0${viewportFit ? ', viewport-fit=cover' : ''}`;
 const siteName = await getSiteTitle();
 const pageTitle = title ? `${title} | ${siteName}` : siteName;
 ---
@@ -12,13 +14,14 @@ const pageTitle = title ? `${title} | ${siteName}` : siteName;
 <html lang="zh-TW">
 	<head>
 		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="viewport" content={viewport} />
+		{noindex && <meta name="robots" content="noindex, nofollow" />}
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
 		<meta name="generator" content={Astro.generator} />
 		<meta name="description" content="The Corner Table — 一個安靜角落，存放思緒與生活" />
 		<!-- Tabler Icons Webfont -->
-		<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont/tabler-icons.min.css" />
+		<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css" />
 		<!-- Google Fonts: Noto Serif TC for cafe menu feel -->
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -80,7 +83,10 @@ const pageTitle = title ? `${title} | ${siteName}` : siteName;
 		    let isPulling = false;
 
 		    document.addEventListener('touchstart', (e) => {
+		      isPulling = false;
 		      if (document.body.classList.contains('modal-open')) return;
+		      // 自己在區塊內捲動的畫面 window.scrollY 恆為 0，往下滑會被誤判成下拉刷新
+		      if (e.target instanceof Element && e.target.closest('[data-no-ptr]')) return;
 		      if (window.scrollY <= 0) {
 		        startY = e.touches[0].clientY;
 		        startX = e.touches[0].clientX;
