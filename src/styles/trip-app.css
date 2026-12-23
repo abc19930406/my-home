@@ -253,6 +253,29 @@
 .ta-itemtext .ta-nm { font-size: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ta-itemtext .ta-mt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+.ta-seg { display: flex; margin: 10px 12px 0; padding: 3px; background: var(--oak-soft); border-radius: 12px; }
+.ta-seg button { flex: 1; min-height: 40px; border-radius: 10px; text-align: center !important; font-size: 15px; color: var(--mute); }
+.ta-seg [aria-pressed='true'] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(43, 35, 29, .18); }
+.ta-prog { padding: 8px 16px 12px; }
+.ta-prog > p { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+.ta-prog > div { height: 6px; border-radius: 3px; background: var(--oak-soft); overflow: hidden; }
+.ta-prog i { display: block; height: 100%; background: var(--ok); }
+.ta-buy { display: grid; grid-template-columns: 40px 56px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 12px 8px 6px; border-bottom: 1px solid var(--line); }
+.ta-buy .ta-pic { width: 56px; border-radius: 8px; }
+.ta-buy .ta-body { min-width: 0; min-height: 52px; }
+.ta-buy .ta-nm { font-size: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ta-bought .ta-nm { color: var(--mute); text-decoration: line-through; }
+.ta-bought .ta-pic { opacity: .5; }
+.ta-cbx { width: 40px; height: 44px; display: grid !important; place-items: center; color: var(--mute); }
+.ta-cbx span { width: 26px; height: 26px; border-radius: 7px; border: 2px solid #b7a892; display: grid; place-items: center; color: #fff; }
+.ta-cbx[aria-checked='true'] span { background: var(--ok); border-color: var(--ok); }
+.ta-app .ta-cbx span .ti { font-size: 17px; }
+.ta-times { font-size: 20px; padding: 0 8px; }
+.ta-found { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.ta-found img { width: 56px; height: 56px; object-fit: contain; background: #fff; border-radius: 8px; }
+.ta-found .ta-nm { font-size: 15px; }
+.ta-found a { color: var(--red); }
+
 /* ---- 按鈕、空狀態、讀取中 ---- */
 .ta-ghost { text-decoration: none; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px !important; border-radius: 10px; border: 1px solid var(--line) !important; background: var(--card) !important; font-size: 15px !important; white-space: nowrap; }
 .ta-ghost:hover { background: var(--oak-soft) !important; }

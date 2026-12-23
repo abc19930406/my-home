@@ -1,5 +1,7 @@
-// 收藏頁：範圍、搜尋、分類、圖鑑(TRIP_REDESIGN_SPEC 4.9)。
+// 收藏頁：圖鑑與想買清單的切換、範圍、搜尋、分類(TRIP_REDESIGN_SPEC 4.9)。
 import { safeHttpUrl } from '../escape-html';
+import { buyCount, hasBuyList, renderBuy, whoChips } from './buy-list';
+import { exploreHtml } from './explore';
 import { categoryLabel, filterItems, inScope, myQty, othersOf, RECOMMENDED, rootOf, scopeCountry } from './items';
 import { canAddItem, canWish } from './permissions';
 import { closeSheets, openSheet } from './sheet';
@@ -36,14 +38,29 @@ export function renderItems(frame: Frame) {
     return;
   }
   const base = scopedItems(shelf);
-  renderBar(frame.bar, shelf, base);
-  renderGrid(frame.panel, shelf, base);
+  const list = hasBuyList(shelf);
+  if (!list) state.itemView = 'album';
+  const buy = state.itemView === 'buy';
+  if (buy) renderBuyBar(frame.bar, shelf);
+  else renderBar(frame.bar, shelf, base);
+  $('[data-slot="seg"]', frame.bar)!.innerHTML = list
+    ? `<div class="ta-seg" role="group" aria-label="收藏檢視"><button type="button" data-a="item-view" data-v="album" aria-pressed="${!buy}">圖鑑</button><button type="button" data-a="item-view" data-v="buy" aria-pressed="${buy}">想買清單${buyCount(shelf, base) ? ` ${buyCount(shelf, base)}` : ''}</button></div>`
+    : '';
+  if (buy) renderBuy(frame.panel, shelf);
+  else renderGrid(frame.panel, shelf, base);
+}
+
+const scopeChip = () =>
+  `<button type="button" class="ta-chip" data-a="scope" aria-haspopup="dialog">${icon('world')}${esc(scopeLabel())}${icon('chevron-down')}</button>`;
+
+function renderBuyBar(bar: HTMLElement, shelf: Shelf) {
+  bar.innerHTML = `<div data-slot="seg"></div><div class="ta-chips">${scopeChip()}</div>${whoChips(shelf)}`;
 }
 
 // 和景點頁一樣：搜尋框不重建，避免打斷中文組字
 function renderBar(bar: HTMLElement, shelf: Shelf, base: Item[]) {
   if (!$('#ta-iq', bar)) {
-    bar.innerHTML = `<div class="ta-search"><div class="ta-sbox">${icon('search')}
+    bar.innerHTML = `<div data-slot="seg"></div><div class="ta-search"><div class="ta-sbox">${icon('search')}
 <input id="ta-iq" type="search" autocomplete="off" enterkeyhint="search" placeholder="搜尋品名或備註" aria-label="搜尋收藏">
 <button type="button" data-a="item-clearq" aria-label="清除搜尋">${icon('x')}</button></div>
 <button type="button" class="ta-ghost ta-sq" data-a="item-new" aria-label="新增品項">${icon('plus')}</button></div>
@@ -84,7 +101,7 @@ function chipsHtml(shelf: Shelf, base: Item[]) {
         .filter((x) => x.n || same(x.c.id, f.sub))
     : [];
   const recommended = base.filter((i) => i.note === RECOMMENDED).length;
-  return `<div class="ta-chips" role="group" aria-label="收藏分類"><button type="button" class="ta-chip" data-a="scope" aria-haspopup="dialog">${icon('world')}${esc(scopeLabel())}${icon('chevron-down')}</button>
+  return `<div class="ta-chips" role="group" aria-label="收藏分類">${scopeChip()}
 ${chip(`全部 <small>${base.length}</small>`, 'item-cat', '', !f.cat)}${roots.map(({ c, n }) => chip(`${esc(c.name)} <small>${n}</small>`, 'item-cat', String(c.id), same(f.cat, c.id))).join('')}
 ${recommended || f.recommend ? chip(`${RECOMMENDED} <small>${recommended}</small>`, 'item-rec', '', f.recommend) : ''}</div>
 ${subs.length ? `<div class="ta-chips ta-subchips" role="group" aria-label="子分類">${subs.map(({ c, n }) => chip(`${esc(c.name)} <small>${n}</small>`, 'item-sub', String(c.id), same(f.sub, c.id))).join('')}</div>` : ''}`;
@@ -120,9 +137,10 @@ function renderGrid(panel: HTMLElement, shelf: Shelf, base: Item[]) {
         li.outerHTML = html[n];
         drawn.set(ul.children[n], html[n]);
       });
+      $('[data-slot="explore"]', panel)!.innerHTML = exploreHtml(shelf);
       return;
     }
-    panel.innerHTML = `<ul class="ta-grid">${html.join('')}</ul>`;
+    panel.innerHTML = `<ul class="ta-grid">${html.join('')}</ul><div data-slot="explore">${exploreHtml(shelf)}</div>`;
     [...$('.ta-grid', panel)!.children].forEach((li, n) => drawn.set(li, html[n]));
     return;
   }
@@ -133,7 +151,7 @@ function renderGrid(panel: HTMLElement, shelf: Shelf, base: Item[]) {
     f.q ? '找不到這個品項' : '這裡還沒有收藏',
     f.q ? '換個關鍵字，或切到其他範圍看看。' : '換個分類或範圍看看。',
     filtered ? '<button type="button" class="ta-main" data-a="item-clear">清除條件</button>' : add
-  );
+  ) + exploreHtml(shelf);
 }
 
 const toTop = () => {
@@ -147,6 +165,11 @@ function setItemFilters(changes: Partial<typeof state.items>) {
   toTop();
 }
 
+actions['item-view'] = (view) => {
+  state.itemView = view as typeof state.itemView;
+  render();
+  toTop();
+};
 actions['item-cat'] = (id) => setItemFilters({ cat: state.items.cat === id ? '' : id, sub: '' });
 actions['item-sub'] = (id) => setItemFilters({ sub: state.items.sub === id ? '' : id });
 actions['item-rec'] = () => setItemFilters({ recommend: !state.items.recommend });

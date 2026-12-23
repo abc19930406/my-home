@@ -5,6 +5,7 @@ export interface Country {
   name: string;
   emoji?: string | null;
   sort_order?: number | null;
+  is_default?: boolean | null; // 預設國家(日本)；探索日本只在這個國家出現
 }
 
 export interface Trip {
