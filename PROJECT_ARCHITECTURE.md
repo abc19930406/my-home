@@ -49,6 +49,7 @@ my-home/
 │   │   ├── ledger.astro         # 記帳系統（prerender = true）
 │   │   ├── import.astro         # Google 地圖收藏整批匯入（管理員專用，prerender = true）
 │   │   ├── trip.astro           # 🆕 整合頁面（行程+收藏+AI），Supabase 單一入口
+│   │   ├── trip-new.astro       # 改版中的行程頁（prerender = true，noindex，無入口連結）
 │   │   └── api/
 │   │       ├── explore.ts       # 探索日本 Serverless（prerender = false）
 │   │       ├── exchange-rate.ts # 匯率 API（prerender = false）
@@ -60,12 +61,15 @@ my-home/
 │   ├── components/
 │   │   ├── TripPlanner.astro    # 行程地圖/每日行程元件（原從 travel.astro 搬移，被 trip.astro 引用）
 │   │   ├── JapanCollection.astro # 日本收藏元件（原從 japan.astro 搬移，被 trip.astro 引用）
-│   │   └── AiAssistant.astro    # AI 助手對話 UI（被 trip.astro 引用，V2 階段 7）
+│   │   ├── AiAssistant.astro    # AI 助手對話 UI（被 trip.astro 引用，V2 階段 7）
+│   │   └── trip/TripApp.astro   # /trip-new 的骨架
+│   ├── lib/trip/                 # /trip-new 的全部邏輯（見下方「/trip-new 架構」）
 │   ├── layouts/
 │   │   └── Layout.astro         # 共用 Layout（含 Supabase CDN 注入）
 │   ├── styles/
 │   │   ├── japan.css            # .japan-modal-overlay 等 japan- 前綴 class
-│   │   └── travel.css           # .travel-modal-overlay 等 travel- 前綴 class
+│   │   ├── travel.css           # .travel-modal-overlay 等 travel- 前綴 class
+│   │   └── trip-app.css         # /trip-new 專用，class 一律 ta- 前綴
 │   └── data/
 │       └── links.ts             # 首頁卡片資料
 ├── astro.config.mjs             # 含 Vite plugin 移除 modulepreload + optimizeDeps exclude、/japan+/travel redirects
@@ -258,6 +262,17 @@ if (!session) {
 - `spots` 一律由瀏覽器讀取,不得在 frontmatter(建置時)讀取後寫進頁面;登入身份改變時要重讀
 - 資料庫與外部文字插入 HTML 前一律經 `escapeHtml()`,當連結用的網址經 `safeHttpUrl()`(皆在 `src/lib/escape-html.ts`)
 - 讀景點的伺服器端程式必須帶使用者的 token,不可使用會繞過 RLS 的金鑰
+
+## /trip-new 架構(2026-12-23,改版第 1 階段)
+
+改版中的行程頁,第 6 階段才換到 `/trip`。和上面 `/trip` 的廣播機制無關,不使用 `auth-state-changed` 與 `window.__latestAuthState`。
+
+- **單一 auth 入口**:只有 `src/pages/trip-new.astro` 呼叫 `getSession()` / `onAuthStateChange()`,把使用者交給 `startApp().setUser()`;回呼內用 `setTimeout` 延後查詢,避免卡住 supabase-js
+- **模組**(`src/lib/trip/`):`app.ts` 進入點;`store.ts` 狀態、網址、快取;`data.ts` 是唯一的 Supabase 讀寫處,每個寫入核對受影響筆數;`write.ts` 包裝寫入(離線擋下、失敗重讀);`sheet.ts` 所有面板、返回鍵、提示與復原;`area/geo/cluster/maps-url/permissions/spot-filter.ts` 是純函式,測試在 `tests/trip/`(`node --test "tests/trip/*.test.mjs"`)
+- **畫面**:字串樣板 + `escapeHtml`,點擊用 `data-a` 委派。新增動作就在 `actions` 登記
+- **下拉刷新**:根元素加 `data-no-ptr`,`Layout.astro` 的下拉刷新會略過
+- **快取**:`localStorage` 的 `trip-cache-v1` 只存公開內容(不存 `is_private`),登出清掉;讀不到伺服器時唯讀顯示
+- 每個檔案不超過 600 行
 
 ### 已知陷阱
 
