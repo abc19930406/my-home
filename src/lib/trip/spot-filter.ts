@@ -1,0 +1,80 @@
+// 景點清單與地圖的篩選、分組規則(TRIP_REDESIGN_SPEC 4.5～4.7)。純函式，不碰畫面。
+import { OTHER_AREA } from './area.ts';
+import type { Spot } from './types.ts';
+
+export type StatusFilter = 'want' | 'visited' | 'all';
+export type ScheduledFilter = 'all' | 'out' | 'in';
+export type GroupBy = 'area' | 'type' | 'sub';
+
+export interface Filters {
+  q: string;
+  typeId: string; // '' = 全部、NO_TYPE = 未分類
+  subId: string;
+  status: StatusFilter;
+  scheduled: ScheduledFilter;
+  area: string;
+}
+
+export const NO_TYPE = 'none';
+export const NO_FILTERS: Filters = { q: '', typeId: '', subId: '', status: 'want', scheduled: 'all', area: '' };
+
+export interface SpotInfo {
+  area: (s: Spot) => string;
+  typeLabel: (s: Spot) => string; // 「🍜 飲食」
+  subLabel: (s: Spot) => string; // 沒有子類型回傳 ''
+  isScheduled: (s: Spot) => boolean;
+  isChain: (s: Spot) => boolean;
+}
+
+export const statusOf = (s: Spot) => s.status || 'want';
+
+// 搜尋時忽略其他篩選條件
+export function filterSpots(spots: Spot[], f: Filters, info: SpotInfo): Spot[] {
+  const q = f.q.trim().toLowerCase();
+  if (q) {
+    return spots.filter((s) =>
+      [s.name, s.note, s.address, info.area(s), info.subLabel(s), info.typeLabel(s)].join(' ').toLowerCase().includes(q)
+    );
+  }
+  return spots.filter(
+    (s) =>
+      (f.status === 'all' || statusOf(s) === f.status) &&
+      (!f.typeId || (f.typeId === NO_TYPE ? !s.spot_type_id : String(s.spot_type_id) === f.typeId)) &&
+      (!f.subId || String(s.spot_subtype_id) === f.subId) &&
+      (!f.area || info.area(s) === f.area) &&
+      (f.scheduled === 'all' || info.isScheduled(s) === (f.scheduled === 'in'))
+  );
+}
+
+export const countActiveFilters = (f: Filters) =>
+  Number(f.status !== 'want') + Number(f.scheduled !== 'all') + Number(!!f.area);
+
+// 連鎖店預設不標在地圖上；搜尋中、已排進行程、目前選中的那一個一定標
+export function splitForMap(spots: Spot[], info: SpotInfo, options: { showChain: boolean; searching: boolean; currentId: string | null }) {
+  const shown: Spot[] = [];
+  let hiddenChains = 0;
+  for (const s of spots) {
+    if (s.lat == null || s.lng == null) continue;
+    const keep = options.showChain || options.searching || !info.isChain(s) || info.isScheduled(s) || String(s.id) === options.currentId;
+    if (keep) shown.push(s);
+    else hiddenChains++;
+  }
+  return { shown, hiddenChains };
+}
+
+// 組別由多到少，「其他地區」固定最後
+export function groupSpots(spots: Spot[], by: GroupBy, info: SpotInfo): [string, Spot[]][] {
+  const label = (s: Spot) => {
+    if (by === 'area') return info.area(s);
+    if (by === 'type') return info.typeLabel(s);
+    return info.subLabel(s) || `${info.typeLabel(s)}（沒選子類型）`;
+  };
+  const groups = new Map<string, Spot[]>();
+  for (const s of spots) {
+    const key = label(s);
+    const list = groups.get(key);
+    if (list) list.push(s);
+    else groups.set(key, [s]);
+  }
+  return [...groups].sort((a, b) => Number(a[0] === OTHER_AREA) - Number(b[0] === OTHER_AREA) || b[1].length - a[1].length);
+}

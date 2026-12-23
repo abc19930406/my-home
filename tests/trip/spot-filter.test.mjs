@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { countActiveFilters, filterSpots, groupSpots, NO_FILTERS, NO_TYPE, splitForMap } from '../../src/lib/trip/spot-filter.ts';
+
+const spot = (id, extra = {}) => ({ id, trip_id: 't', name: `店${id}`, lat: 35, lng: 139, status: 'want', ...extra });
+const spots = [
+  spot('1', { spot_type_id: 'food', note: '必吃拉麵' }),
+  spot('2', { spot_type_id: 'shop', chain: true }),
+  spot('3', { status: 'visited' }),
+  spot('4', { spot_type_id: 'shop', chain: true, scheduled: true, lat: null }),
+];
+const info = {
+  area: (s) => (s.id === '3' ? '其他地區' : '台東區'),
+  typeLabel: (s) => s.spot_type_id || '未分類',
+  subLabel: () => '',
+  isScheduled: (s) => !!s.scheduled,
+  isChain: (s) => !!s.chain,
+};
+const ids = (list) => list.map((s) => s.id);
+const run = (f) => ids(filterSpots(spots, { ...NO_FILTERS, ...f }, info));
+
+test('預設只看想去', () => assert.deepEqual(run({}), ['1', '2', '4']));
+test('類型、未分類、已排', () => {
+  assert.deepEqual(run({ typeId: 'shop' }), ['2', '4']);
+  assert.deepEqual(run({ typeId: NO_TYPE, status: 'all' }), ['3']);
+  assert.deepEqual(run({ scheduled: 'in' }), ['4']);
+  assert.deepEqual(run({ scheduled: 'out' }), ['1', '2']);
+});
+test('搜尋忽略其他篩選', () => {
+  assert.deepEqual(run({ q: '拉麵', typeId: 'shop' }), ['1']);
+  assert.deepEqual(run({ q: '店3' }), ['3']);
+});
+test('已套用的篩選數', () => assert.equal(countActiveFilters({ ...NO_FILTERS, status: 'all', area: '台東區' }), 2));
+test('地圖：連鎖店預設不標，沒座標的不算', () => {
+  const base = { showChain: false, searching: false, currentId: null };
+  const hidden = splitForMap(spots, info, base);
+  assert.deepEqual([ids(hidden.shown), hidden.hiddenChains], [['1', '3'], 1]);
+  assert.equal(splitForMap(spots, info, { ...base, searching: true }).hiddenChains, 0);
+  assert.equal(splitForMap(spots, info, { ...base, currentId: '2' }).hiddenChains, 0);
+});
+test('分組：多到少，其他地區最後', () => {
+  assert.deepEqual(groupSpots(spots, 'area', info).map((g) => [g[0], g[1].length]), [['台東區', 3], ['其他地區', 1]]);
+  assert.equal(groupSpots(spots, 'sub', info)[0][0], 'shop（沒選子類型）');
+});
