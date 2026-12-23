@@ -2,7 +2,7 @@
 import { nextSortOrder } from '../trip-order';
 import { updateTrip, saveSchedule } from './data';
 import { deleteCollaborator, insertCollaborator, listCollaborators, updateCollaborator } from './data-more';
-import { DELETE_ENABLED, validEmail } from './more';
+import { validEmail } from './more';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { render, setStartDate, startDateOf, state, tripById } from './store';
 import type { Collaborator } from './types';
@@ -72,7 +72,7 @@ ${field('國家', `<select id="ta-t-country">${state.data.countries.map((c) => `
 ${field('注意事項', `<textarea id="ta-t-note" rows="4">${esc(t.note ?? '')}</textarea>`, '所有人都看得到，不要寫住宿地址或訂房代號')}
 ${menu([
   ['collaborators', 'users', '一起規劃的人', '誰可以改這一趟', tripId],
-  DELETE_ENABLED && ['trip-delete', 'trash', '刪除行程', '會先問景點要搬到哪裡', tripId],
+  ['trip-delete', 'trash', '刪除行程', '會先問景點要搬到哪裡', tripId],
 ])}`,
       footer: '<button type="button" class="ta-main" data-role="save">儲存</button>',
     }),

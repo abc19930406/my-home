@@ -205,6 +205,7 @@
 - B 批寫入 `travel_coupons`、`travel_subway_maps`(只限站長)、`trip_subway_categories`(能編輯該行程的人),沿用既有政策與 Storage bucket,圖片按儲存才上傳。使用者輸入的網址只有 http／https 才會變成連結
 - C 批寫入 `countries`、`country_collaborators`、`spot_types`、`spot_subtypes`、`japan_categories`、`status.japan_explore_public`,搬景點用 `move_spots`;皆沿用既有政策,只有站長看得到入口
 - D 批:`/api/ai-assistant` 的驗證(Bearer token 比對站長 Email)、工具與權限不變,回應只多一個布林值 `changed`。AI 回覆在畫面上一律轉義後顯示
+- 外鍵刪除規則(2026-12-24 使用者查詢 `pg_constraint` 確認)：`spots`／`japan_items` → `trips` 清空；天數、協作者、出發日、地鐵圖分類 → `trips` 連動刪除；`spots` → 類型／子類型為 NO ACTION(在用即擋)；`japan_items.category_id` 清空、子分類連動刪除；`trips`／`japan_items` → `countries` RESTRICT；`country_collaborators` 連動刪除
 
 ---
 

@@ -1,9 +1,6 @@
 // 「更多」分頁用到的純函式。
 import type { Category, Country, Route, Trip, TripCategory } from './types';
 
-// 刪除行程、國家、景點類型、收藏分類：等資料庫外鍵的連動規則查詢確認後才打開
-export const DELETE_ENABLED: boolean = false;
-
 // 和相鄰的一個對調後重新編號 0…n-1，只回傳序號有變的
 export function reorder(list: Country[], id: string, step: number): { id: string; sort_order: number }[] {
   const next = [...list];

@@ -1,7 +1,7 @@
 // 整個網站共用的管理(只有站長)：國家與收藏協作者、景點類型、收藏分類、沒有歸屬的景點。
 import { moveSpots } from './data';
 import { deleteRow, insertRow, listWhere, updateRow } from './data-more';
-import { categoryIds, DELETE_ENABLED, reorder, validEmail } from './more';
+import { categoryIds, reorder, validEmail } from './more';
 import { closeSheets, confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { render, state, trips } from './store';
 import type { Category, Country, SpotSubtype, SpotType } from './types';
@@ -71,7 +71,7 @@ actions.countries = () => {
               act('country-move-down', c.id, 'arrow-down', `${c.name} 下移`, i === list.length - 1) +
               act('country-people', c.id, 'users', `${c.name} 收藏協作者`) +
               act('country-edit', c.id, 'pencil', `修改 ${c.name}`) +
-              (DELETE_ENABLED && !c.is_default ? act('country-delete', c.id, 'trash', `刪除 ${c.name}`) : '')
+              (!c.is_default ? act('country-delete', c.id, 'trash', `刪除 ${c.name}`) : '')
           )
         )
         .join(''),
@@ -118,7 +118,7 @@ actions['country-edit'] = (id) => {
 
 actions['country-delete'] = (id) => {
   const country = countryById(id);
-  if (!DELETE_ENABLED || !country || country.is_default || !allowed()) return;
+  if (!country || country.is_default || !allowed()) return;
   const blocked = '這個國家底下還有行程或收藏，先移走再刪';
   if (state.data.trips.some((t) => same(t.country_id, id)) || state.data.shelf?.items.some((i) => same(i.country_id, id))) return toast(blocked);
   confirmDelete(`刪除國家「${country.name}」？`, '這個國家的收藏協作者名單也會移除。刪掉就找不回來了。', '刪除國家', async () => {
@@ -209,7 +209,7 @@ function typesBody() {
         (t) =>
           line(
             `<b>${typeName(t)}</b>${chainTag(t)}`,
-            act('subtype-new', t.id, 'plus', `${t.name} 新增子類型`) + (DELETE_ENABLED ? act('type-delete', t.id, 'trash', `刪除 ${t.name}`) : '')
+            act('subtype-new', t.id, 'plus', `${t.name} 新增子類型`) + act('type-delete', t.id, 'trash', `刪除 ${t.name}`)
           ) +
           subtypes
             .filter((s) => same(s.spot_type_id, t.id))
@@ -217,7 +217,7 @@ function typesBody() {
               line(
                 typeName(s),
                 `<button type="button" class="ta-sw ta-mini" role="switch" aria-checked="${!!s.is_chain_store}" data-a="subtype-chain" data-v="${esc(s.id)}" aria-label="${esc(s.name)} 是連鎖店"><span>連鎖</span><i></i></button>` +
-                  (DELETE_ENABLED ? act('subtype-delete', s.id, 'trash', `刪除 ${s.name}`) : ''),
+                  act('subtype-delete', s.id, 'trash', `刪除 ${s.name}`),
                 'ta-sub-line'
               )
             )
@@ -266,7 +266,7 @@ actions['subtype-chain'] = (id, el) => {
 
 actions['type-delete'] = (id) => {
   const type = state.data.types.find((t) => same(t.id, id));
-  if (!DELETE_ENABLED || !type || !allowed()) return;
+  if (!type || !allowed()) return;
   const used = state.data.spots.filter((s) => same(s.spot_type_id, id)).length;
   const blocked = used ? `有 ${used} 個景點在用這個類型，先改掉再刪` : '有景點在用這個類型，先改掉再刪';
   if (used) return toast(blocked);
@@ -280,7 +280,7 @@ actions['type-delete'] = (id) => {
 
 actions['subtype-delete'] = (id) => {
   const sub = state.data.subtypes.find((s) => same(s.id, id));
-  if (!DELETE_ENABLED || !sub || !allowed()) return;
+  if (!sub || !allowed()) return;
   const used = state.data.spots.filter((s) => same(s.spot_subtype_id, id)).length;
   const blocked = used ? `有 ${used} 個景點在用這個子類型，先改掉再刪` : '有景點在用這個子類型，先改掉再刪';
   if (used) return toast(blocked);
@@ -305,11 +305,11 @@ function categoriesBody() {
       (main) =>
         line(
           `<b>${esc(main.name)}</b>`,
-          act('cat-new', main.id, 'plus', `${main.name} 新增子分類`) + (DELETE_ENABLED ? act('cat-delete', main.id, 'trash', `刪除 ${main.name}`) : '')
+          act('cat-new', main.id, 'plus', `${main.name} 新增子分類`) + act('cat-delete', main.id, 'trash', `刪除 ${main.name}`)
         ) +
         shelf.categories
           .filter((c) => same(c.parent_id, main.id))
-          .map((c) => line(esc(c.name), DELETE_ENABLED ? act('cat-delete', c.id, 'trash', `刪除 ${c.name}`) : '', 'ta-sub-line'))
+          .map((c) => line(esc(c.name), act('cat-delete', c.id, 'trash', `刪除 ${c.name}`), 'ta-sub-line'))
           .join('')
     )
     .join('');
@@ -350,18 +350,22 @@ actions['cat-new'] = (parentId) => {
   );
 };
 
+// 資料庫規則：收藏的分類會清空(收藏本身保留)，子分類會跟著主分類刪掉
 actions['cat-delete'] = (id) => {
   const category = categoryById(id);
-  if (!DELETE_ENABLED || !category || !allowed()) return;
+  if (!category || !allowed()) return;
   const ids = categoryIds(categories(), id);
   const used = state.data.shelf!.items.filter((i) => ids.includes(String(i.category_id))).length;
-  const blocked = used ? `有 ${used} 樣收藏在用，先改分類再刪` : '有收藏在用，先改分類再刪';
-  if (used) return toast(blocked);
-  confirmDelete(`刪除分類「${category.name}」？`, ids.length > 1 ? `底下 ${ids.length - 1} 個子分類會一起刪掉。` : '刪掉就找不回來了。', '刪除分類', async () => {
-    for (const each of ids) await assertUnused('japan_items', 'category_id', each, blocked);
-    // 子分類先刪，不依賴資料庫的連動設定
-    for (const each of [...ids.filter((x) => x !== id), id]) await deleteRow('japan_categories', each);
-    state.data.shelf!.categories = categories().filter((c) => !ids.includes(String(c.id)));
+  const message = [
+    ids.length > 1 ? `底下 ${ids.length - 1} 個子分類會一起刪掉。` : '',
+    used ? `${used} 樣收藏會變成沒有分類，收藏本身不會刪。` : '',
+    '刪掉就找不回來了。',
+  ].join('');
+  confirmDelete(`刪除分類「${category.name}」？`, message, '刪除分類', async () => {
+    await deleteRow('japan_categories', id);
+    const shelf = state.data.shelf!;
+    shelf.categories = shelf.categories.filter((c) => !ids.includes(String(c.id)));
+    for (const item of shelf.items) if (ids.includes(String(item.category_id))) item.category_id = null;
     // 收藏頁正在篩被刪掉的分類時回到全部
     if (ids.includes(state.items.cat)) state.items.cat = '';
     if (ids.includes(state.items.sub)) state.items.sub = '';
