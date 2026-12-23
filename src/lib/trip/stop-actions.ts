@@ -33,7 +33,7 @@ export async function moveStop(stopId: string, step: number): Promise<boolean> {
   const to = Math.max(0, Math.min(before.length - 1, from + step));
   if (from < 0 || to === from) return false;
   const ok = await reorder(String(x.day_id), moveItem(before, from, to));
-  if (ok) toast('順序改好了', () => void reorder(String(x.day_id), before, '復原'));
+  if (ok) toast(`改成第 ${to + 1} 站`, () => void reorder(String(x.day_id), before, '復原'));
   return ok;
 }
 

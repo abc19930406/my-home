@@ -68,6 +68,7 @@ export const typeName = (s: Spot) => typeOf(s)?.name ?? '未分類';
 export const kindName = (s: Spot) => subtypeOf(s)?.name ?? typeName(s);
 export const emojiOf = (s: Spot) => subtypeOf(s)?.emoji || typeOf(s)?.emoji || '📍';
 export const isChain = (s: Spot) => !!(typeOf(s)?.is_chain_store || subtypeOf(s)?.is_chain_store);
+export const isLodging = (s: Spot) => !!typeOf(s)?.is_lodging;
 export const colorOf = (s: Spot) => HUES[state.data.types.findIndex((t) => same(t.id, s.spot_type_id))] ?? HUES[HUES.length - 1];
 
 const areaCache = new Map<string, string>();

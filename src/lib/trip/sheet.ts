@@ -77,8 +77,9 @@ function draw(level: Level) {
   if (!view) return false;
   const scroll = $('.ta-sc', level.el)?.scrollTop ?? 0;
   const index = stack.indexOf(level);
+  const again = !!level.el.firstElementChild; // 重畫時不要再播一次滑入動畫(會閃)
   level.el.innerHTML = `<button type="button" class="ta-scrim" data-a="sheet-close" tabindex="-1" aria-label="關閉"></button>
-<section class="ta-sheet" role="dialog" aria-label="${esc(view.title)}" tabindex="-1">
+<section class="ta-sheet${again ? ' ta-still' : ''}" role="dialog" aria-label="${esc(view.title)}" tabindex="-1">
 <header>${index > 0 ? `<button type="button" class="ta-bk" data-a="sheet-back" aria-label="返回">${icon('arrow-left')}</button>` : ''}<h2>${esc(view.title)}</h2><button type="button" data-a="sheet-close" aria-label="關閉">${icon('x')}</button></header>
 <div class="ta-sc${view.flush ? ' ta-flush' : ''}">${view.body}</div>${view.footer ? `<footer>${view.footer}</footer>` : ''}</section>`;
   const body = $('.ta-sc', level.el);

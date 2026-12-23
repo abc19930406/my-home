@@ -273,7 +273,7 @@ if (!session) {
 - **下拉刷新**:根元素加 `data-no-ptr`,`Layout.astro` 的下拉刷新會略過
 - **快取**:`localStorage` 的 `trip-cache-v1` 只存公開內容(不存 `is_private`),登出清掉;讀不到伺服器時唯讀顯示
 - 每個檔案不超過 600 行
-- **行程頁**(第 3 階段):`view-plan.ts` 畫總覽與單日,`stop-actions.ts` 是每站與每天的寫入,`plan.ts` 是純函式(日期、路線分段、順路建議、排序)。排序先重讀該天再用一次 `upsert` 寫全部順序;天數對調與補號也用一次 `upsert`
+- **行程頁**(第 3 階段):`view-plan.ts` 畫總覽與單日,`stop-actions.ts` 是每站與每天的寫入,`plan.ts` 是純函式(日期、路線分段、順路建議、排序)。排序先重讀該天再用一次 `upsert` 寫全部順序;天數對調與補號也用一次 `upsert`。`stop-drag.ts` 是拖曳(只有把手設 `touch-action:none`，放開才寫)，`day-pick.ts` 是加入景點與順路建議
 - **出發日**是純日期 `YYYY-MM-DD`,一律當裝置當地日期,不可經過 `toISOString()`。訪客讀不到,也不存進離線快取
 - **地圖**只有一個實例:景點頁用 `showMarkers`,行程頁用 `showPlan`,兩者互相清掉標記。視野只在換行程、換天、按「顯示全部」時改變
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
