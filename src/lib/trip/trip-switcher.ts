@@ -2,7 +2,7 @@
 import { nextSortOrder } from '../trip-order';
 import { insertDays, insertSchedule, insertTrip, updateTrip } from './data';
 import { closeSheets, openSheet, popSheet, toast } from './sheet';
-import { daysOf, render, setTrip, spotsOf, state, tripById, trips } from './store';
+import { daysOf, render, setTrip, spotsOf, state, tripById, trips, setStartDate } from './store';
 import { $, actions, esc, icon, menu } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
@@ -137,6 +137,7 @@ actions['new-trip'] = () => {
           if (startDate) {
             try {
               await insertSchedule(madeId, startDate);
+              setStartDate(madeId, startDate);
             } catch (err) {
               console.warn('儲存出發日失敗：', err);
               failed.push('出發日');
