@@ -95,7 +95,7 @@ actions['item-delete'] = (id) => {
   const others = state.identity.isAdmin ? othersOf(state.data.shelf!.wishes, id, state.identity.userId).length : 0;
   confirmSheet({
     title: `刪除「${item.name}」？`,
-    message: `刪掉就找不回來了。${others ? `有 ${others} 位朋友標了想買。` : ''}`,
+    message: `刪掉就找不回來了。${others ? `有 ${others} 位朋友標了想買，他們的紀錄會一起刪掉。` : ''}`,
     confirm: '刪除品項',
     run: () =>
       void runWrite('刪除品項', async () => {
