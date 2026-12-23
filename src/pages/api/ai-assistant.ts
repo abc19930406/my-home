@@ -69,6 +69,9 @@ export const POST: APIRoute = async ({ request }) => {
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
 
+  // 跑過任何工具就告訴前端重讀資料(九個工具都是寫入；中途失敗也可能已經改了一部分)
+  let changed = false;
+
   try {
     const { context, lookups } = await buildTripContext(supabase, tripId);
     const tools = buildToolDefinitions();
@@ -82,7 +85,7 @@ export const POST: APIRoute = async ({ request }) => {
       const anthropicRes = await callAnthropic(currentMessages, tools, systemPrompt, anthropicApiKey);
       if (!anthropicRes.ok) {
         console.error('Anthropic API error:', anthropicRes.status, await anthropicRes.text());
-        return json(500, { error: 'AI 助手暫時無法回應' });
+        return json(500, { error: 'AI 助手暫時無法回應', changed });
       }
 
       const data = await anthropicRes.json();
@@ -95,6 +98,7 @@ export const POST: APIRoute = async ({ request }) => {
       const toolUseBlocks = (data.content ?? []).filter((b: any) => b.type === 'tool_use');
       const toolResults = [];
       for (const block of toolUseBlocks) {
+        changed = true;
         const result = await executeTool(block.name, block.input ?? {}, toolCtx);
         toolResults.push({
           type: 'tool_result',
@@ -110,13 +114,13 @@ export const POST: APIRoute = async ({ request }) => {
       finalReply = '操作過於複雜,請拆小,建議分成多個較簡單的指令分次進行。';
     }
 
-    return json(200, { reply: finalReply });
+    return json(200, { reply: finalReply, changed });
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
-      return json(504, { error: 'AI 助手回應逾時' });
+      return json(504, { error: 'AI 助手回應逾時', changed });
     }
     console.error('ai-assistant error:', err);
-    return json(500, { error: 'AI 助手暫時無法回應' });
+    return json(500, { error: 'AI 助手暫時無法回應', changed });
   }
 };
 

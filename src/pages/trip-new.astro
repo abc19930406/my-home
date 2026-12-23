@@ -15,7 +15,7 @@ import "../styles/trip-app.css";
   import { getSupabaseBrowserClient } from "../lib/supabase-browser.js";
   import { startApp } from "../lib/trip/app";
 
-  type Session = { user?: { id: string; email?: string } } | null;
+  type Session = { access_token?: string; user?: { id: string; email?: string } } | null;
   const supabase = getSupabaseBrowserClient();
   const app = startApp(
     document.querySelector<HTMLElement>('[data-el="app"]')!,
@@ -34,11 +34,11 @@ import "../styles/trip-app.css";
     // 回呼裡直接查詢資料庫會卡住 supabase-js 的鎖，排到下一輪再做
     setTimeout(() => {
       if (session) tidyHash();
-      app.setUser(session?.user ?? null);
+      app.setUser(session?.user ?? null, session?.access_token);
     }, 0);
   });
   supabase.auth.getSession().then(({ data }: { data: { session: Session } }) => {
     tidyHash();
-    app.setUser(data.session?.user ?? null);
+    app.setUser(data.session?.user ?? null, data.session?.access_token);
   });
 </script>

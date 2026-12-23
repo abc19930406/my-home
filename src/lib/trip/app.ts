@@ -16,6 +16,7 @@ import './spot-bulk';
 import './item-form';
 import './item-sheet';
 import './resources';
+import { setAccessToken } from './ai';
 import './trip-delete';
 import './trip-settings';
 import './trip-switcher';
@@ -61,7 +62,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
       : `<button type="button" class="ta-ib" data-a="account" aria-label="帳號"><span class="ta-ava">${esc((identity.email || '?')[0].toUpperCase())}</span></button>`;
     top.innerHTML = `${identity.isAdmin ? `<button type="button" class="ta-ib ta-mobile" data-a="home" aria-label="回首頁">${icon('home')}</button>` : ''}
 <button type="button" class="ta-tripbtn" data-a="trips" aria-haspopup="dialog"${state.phase === 'ready' ? '' : ' disabled'}><span aria-hidden="true">${esc(t?.emoji || '🧳')}</span><span class="ta-t">${esc(t?.name ?? (state.phase === 'loading' ? '讀取中' : '選擇行程'))}</span>${icon('chevron-down')}</button>
-<span class="ta-sp"></span>${state.phase === 'loading' ? '' : account}`;
+<span class="ta-sp"></span>${identity.isAdmin && state.phase === 'ready' && t ? `<button type="button" class="ta-ib" data-a="ai" aria-label="AI 助手">${icon('sparkles')}</button>` : ''}${state.phase === 'loading' ? '' : account}`;
   }
 
   const notices = () =>
@@ -201,7 +202,8 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
 
   return {
     // 頁面取得或更換登入狀態時呼叫。身份沒變(只是換 token)就不重讀
-    setUser(next: { id: string; email?: string } | null) {
+    setUser(next: { id: string; email?: string } | null, accessToken = '') {
+      setAccessToken(accessToken);
       const id = next?.id ?? null;
       if (id === userId) return;
       const signedOut = userId !== undefined && userId !== null && id === null;

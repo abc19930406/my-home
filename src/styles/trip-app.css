@@ -304,6 +304,14 @@
 .ta-acts button:disabled { opacity: .3; }
 .ta-acts .ta-sw.ta-mini { width: auto; gap: 6px; border-bottom: 0 !important; font-size: 14px; padding: 0 4px; }
 
+.ta-chat { display: flex; flex-direction: column; gap: 8px; }
+.ta-msg { max-width: 85%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+.ta-msg.ta-mine { align-self: flex-end; background: var(--wood); border-color: var(--wood); color: #fff; }
+.ta-msg.ta-mine a { color: #fff; }
+.ta-ask { display: flex; gap: 8px; align-items: center; }
+.ta-ask .ta-fld { flex: 1; margin: 0; }
+.ta-ask .ta-main { flex: none; width: 52px; }
+
 /* ---- 按鈕、空狀態、讀取中 ---- */
 .ta-ghost { text-decoration: none; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px !important; border-radius: 10px; border: 1px solid var(--line) !important; background: var(--card) !important; font-size: 15px !important; white-space: nowrap; }
 .ta-ghost:hover { background: var(--oak-soft) !important; }

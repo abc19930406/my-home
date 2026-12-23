@@ -36,6 +36,7 @@ export function renderMore(frame: Frame) {
           ['types', 'category', '景點類型', '類型、子類型、連鎖店'],
           ['categories', 'tags', '收藏分類', '分類、探索日本是否公開'],
           ['import-page', 'upload', '匯入 Google 地圖收藏', '到匯入頁面'],
+          !!t && ['ai', 'sparkles', 'AI 助手', '問行程、請它幫忙加景點'],
           orphans > 0 && ['orphans', 'map-pin-off', '沒有歸屬的景點', `${orphans} 個`],
         ])
       : '',
