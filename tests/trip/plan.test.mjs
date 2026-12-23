@@ -2,6 +2,7 @@
 // 座標都是公開地標或虛構點(本 repo 公開)。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { legUrl, segmentUrl } from '../../src/lib/trip/maps-url.ts';
 import { dateOfDay, formatStay, fullDate, moveItem, routeSegments, suggestNearby, todayDayNumber } from '../../src/lib/trip/plan.ts';
 
 test('日期用當地日曆天，跨月跨年正確', () => {
@@ -52,4 +53,22 @@ test('停留時間', () => {
   assert.equal(formatStay(45), '45 分');
   assert.equal(formatStay(60), '1 小時');
   assert.equal(formatStay(90), '1.5 小時');
+});
+
+test('兩站與分段路線的網址', () => {
+  const a = { name: '淺草寺', address: '東京都台東區', place_id: 'A1' };
+  const b = { name: 'B & C', address: '某路|1號' };
+  const leg = new URL(legUrl(a, b, 'transit'));
+  assert.equal(leg.searchParams.get('origin'), '淺草寺');
+  assert.equal(leg.searchParams.get('origin_place_id'), 'A1');
+  assert.equal(leg.searchParams.get('destination'), 'B & C 某路|1號');
+  assert.equal(leg.searchParams.get('travelmode'), 'transit');
+
+  const all = new URL(segmentUrl([a, a, a, b]));
+  assert.equal(all.searchParams.get('waypoints'), '淺草寺|淺草寺');
+  assert.equal(all.searchParams.get('waypoint_place_ids'), 'A1|A1');
+  assert.equal(all.searchParams.get('travelmode'), null);
+  // 中途點有一個沒有 place_id 就整組不帶
+  assert.equal(new URL(segmentUrl([a, b, a, b])).searchParams.get('waypoint_place_ids'), null);
+  assert.equal(new URL(segmentUrl([a, b])).searchParams.get('waypoints'), null);
 });

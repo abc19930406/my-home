@@ -168,6 +168,23 @@ export async function insertSchedule(tripId: string, startDate: string): Promise
   expect(await supabase.from('trip_schedule').insert([{ trip_id: tripId, start_date: startDate }]).select('trip_id'), 1);
 }
 
+// 出發日只有站長能寫；trip_id 是主鍵，有就改、沒有就新增
+export async function saveSchedule(tripId: string, startDate: string | null): Promise<void> {
+  const table = supabase.from('trip_schedule');
+  const result = startDate
+    ? await table.upsert([{ trip_id: tripId, start_date: startDate, updated_at: new Date().toISOString() }], { onConflict: 'trip_id' }).select('trip_id')
+    : await table.delete().eq('trip_id', tripId).select('trip_id');
+  expect(result, 1);
+}
+
+export async function updateRoute(id: string, changes: Partial<Route>): Promise<Route> {
+  return expect<Route>(await supabase.from('spot_transport_routes').update(changes).eq('id', id).select('*'), 1)[0];
+}
+
+export async function deleteRoute(id: string): Promise<void> {
+  expect(await supabase.from('spot_transport_routes').delete().eq('id', id).select('id'), 1);
+}
+
 export async function insertDays(tripId: string, numbers: number[]): Promise<TripDay[]> {
   if (!numbers.length) return [];
   const rows = numbers.map((n) => ({ trip_id: tripId, day_number: n }));

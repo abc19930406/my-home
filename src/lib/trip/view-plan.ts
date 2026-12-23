@@ -1,18 +1,21 @@
 // 行程頁：天數列、總覽、單日時間軸、地圖路線(TRIP_REDESIGN_SPEC 4.2、4.3)。
 import { nearbyHtml } from './day-pick';
 import { between, formatDistance, type LatLng } from './geo';
+import { modeIcon } from './legs';
 import { showPlan, type PlanLine, type PlanMark } from './map';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
 import { openSheet } from './sheet';
 import { filterSpots, NO_FILTERS } from './spot-filter';
 import {
   areaOfSpot, canEdit, daysOf, emojiOf, kindName, render, routesBetween, spotById, spotInfo, spotsOf,
-  startDateOf, state, stopsOf, trip,
+  startDateOf, state, stopsOf, todayOf, trip,
 } from './store';
+import './start-date';
 import './stop-actions';
 import { bindDrag } from './stop-drag';
 import type { DaySpot, Spot, TripDay } from './types';
-import { $, actions, chip, empty, esc, icon, linkify } from './ui';
+import { directionsUrl } from './maps-url';
+import { $, actions, chip, empty, esc, externalLink, icon, linkify } from './ui';
 import type { Frame } from './view-spots';
 
 export function renderPlan(frame: Frame) {
@@ -37,8 +40,9 @@ function renderStrip(bar: HTMLElement, days: TripDay[]) {
   }
   const scroll = $('.ta-strip', bar)?.scrollLeft ?? 0;
   const start = startDateOf(state.tripId);
+  const today = todayOf(state.tripId);
   const button = (n: number, top: string, bottom: string) =>
-    `<button type="button" class="ta-day" data-a="day" data-v="${n}" aria-current="${state.day === n}"${n ? ` aria-label="第 ${n} 天"` : ''}><b>${top}</b><small>${bottom}</small></button>`;
+    `<button type="button" class="ta-day${n && n === today ? ' ta-today' : ''}" data-a="day" data-v="${n}" aria-current="${state.day === n}"${n ? ` aria-label="第 ${n} 天${n === today ? '，今天' : ''}"` : ''}><b>${top}</b><small>${bottom}</small></button>`;
   bar.innerHTML = `<div class="ta-strip">${button(0, '總覽', `${days.length} 天`)}${days
     .map((d) => button(d.day_number, String(d.day_number), shortDate(dateOfDay(start, d.day_number)) || `${stopsOf(d.id).length} 站`))
     .join('')}${canEdit() ? `<button type="button" class="ta-day ta-add" data-a="add-day" aria-label="新增一天">${icon('plus')}</button>` : ''}</div>`;
@@ -83,31 +87,26 @@ function overview(days: TripDay[]) {
     stops.forEach((x) => scheduled.add(String(x.spot_id)));
     const names = stops.map((x) => esc(spotById(x.spot_id)?.name ?? '（不公開）')).join('、');
     return `<button type="button" class="ta-dayrow" data-a="day" data-v="${d.day_number}"><i style="background:${dayColor(d.day_number)}"></i>
-<span><span class="ta-nm">第 ${d.day_number} 天${d.title ? `　${esc(d.title)}` : ''}</span><span class="ta-names">${names || '還沒排景點'}</span></span><span class="ta-sub">${stops.length} 站</span></button>`;
+<span><span class="ta-nm">第 ${d.day_number} 天${d.title ? `　${esc(d.title)}` : ''}${d.day_number === todayOf(state.tripId) ? ' <span class="ta-pill">今天</span>' : ''}</span><span class="ta-names">${names || '還沒排景點'}</span></span><span class="ta-sub">${stops.length} 站</span></button>`;
   });
   const summary = start
     ? `${fullDate(dateOfDay(start, days[0].day_number))} 出發，${fullDate(dateOfDay(start, days[days.length - 1].day_number))} 回來`
     : `共 ${scheduled.size} 個景點`;
   const left = canEdit() ? filterSpots(spotsOf(state.tripId), { ...NO_FILTERS, scheduled: 'out' }, spotInfo()).length : 0;
-  return `<div class="ta-pad">${mapClosed()}${tripNote()}<div class="ta-dayhd"><div><h2>${days.length} 天的安排</h2><p>${summary}</p></div></div>
+  // 出發日只有站長能寫
+  const dateButton = state.identity.isAdmin
+    ? `<button type="button" class="ta-ghost ta-nowrap" data-a="start-date">${icon('calendar')}${start ? '改出發日' : '加上出發日'}</button>`
+    : '';
+  return `<div class="ta-pad">${mapClosed()}${tripNote()}<div class="ta-dayhd"><div><h2>${days.length} 天的安排</h2><p>${summary}</p></div>${dateButton}</div>
 <div>${rows.join('')}</div>
 ${left ? `<section class="ta-sec"><h3>還有 ${left} 個想去的沒排進來</h3><p>在景點頁會用「還沒排」篩好給你看。</p><button type="button" class="ta-ghost ta-w" data-a="unscheduled">${icon('map-pin')}看還沒排的景點</button></section>` : ''}</div>`;
 }
 
 // ---- 單日 ----
-const MODE_ICONS: [RegExp, string][] = [
-  [/步行|走/, 'walk'],
-  [/地鐵|捷運|電車|火車|新幹線/, 'train'],
-  [/船/, 'ship'],
-  [/公車|巴士/, 'bus'],
-  [/駕|計程|開車/, 'car'],
-];
-export const modeIcon = (mode: string) => MODE_ICONS.find(([re]) => re.test(mode))?.[1] ?? 'route';
-
 const point = (s: Spot | null): LatLng | null => (s && s.lat != null && s.lng != null ? { lat: Number(s.lat), lng: Number(s.lng) } : null);
 
 // 兩站之間。任一端讀不到(不公開)就只畫連線，不顯示距離與走法
-function legHtml(from: Spot | null, to: Spot | null) {
+function legHtml(from: Spot | null, to: Spot | null, edit: boolean) {
   if (!from || !to) return '<div class="ta-leg"></div>';
   const routes = routesBetween(from.id, to.id);
   const [a, b] = [point(from), point(to)];
@@ -116,15 +115,17 @@ function legHtml(from: Spot | null, to: Spot | null) {
     const first = routes[0];
     text = `${icon(modeIcon(first.mode))}<span><b>${esc(first.mode)}</b>${first.duration_minutes ? ` ${first.duration_minutes} 分` : ''}${routes.length > 1 ? `，另有 ${routes.length - 1} 種` : ''}</span>`;
   } else if (a && b) {
-    text = `${icon('arrow-down')}<span>直線 ${formatDistance(between(a, b))}</span>`;
+    text = `${icon('arrow-down')}<span>直線 ${formatDistance(between(a, b))}${edit ? '，加交通方式' : '，查路線'}</span>`;
+  } else {
+    text = `${icon('route')}<span>怎麼去</span>`;
   }
-  return `<div class="ta-leg">${text ? `<p>${text}</p>` : ''}</div>`;
+  return `<div class="ta-leg"><button type="button" data-a="leg" data-v="${esc(from.id)}" data-to="${esc(to.id)}">${text}</button></div>`;
 }
 
 function stopHtml(x: DaySpot, i: number, stops: DaySpot[], edit: boolean) {
   const s = spotById(x.spot_id);
   const next = stops[i + 1];
-  const leg = next ? legHtml(s, spotById(next.spot_id)) : '';
+  const leg = next ? legHtml(s, spotById(next.spot_id), edit) : '';
   if (!s) {
     return `<li class="ta-stop" data-id="${esc(x.id)}"><div class="ta-row"><span class="ta-no ta-locked">${icon('lock')}</span><span class="ta-body"><span class="ta-nm ta-muted">這一站不公開</span></span></div>${leg}</li>`;
   }
@@ -137,17 +138,33 @@ function stopHtml(x: DaySpot, i: number, stops: DaySpot[], edit: boolean) {
 <button type="button" class="ta-body" data-a="spot" data-v="${esc(s.id)}"><span class="ta-nm">${esc(s.name)}</span><span class="ta-mt">${time}${stay}<span>${esc(emojiOf(s))} ${esc(kindName(s))}</span><span>${esc(areaOfSpot(s))}</span></span></button>${acts}</div>${leg}</li>`;
 }
 
+// 旅行當天最上面：第一個還沒到的站
+function nextCard(stops: DaySpot[], edit: boolean) {
+  if (!stops.length) return '';
+  const i = stops.findIndex((x) => !x.is_done);
+  if (i < 0) return '<section class="ta-nextcard ta-alldone"><h3>今天的行程都走完了</h3></section>';
+  const x = stops[i];
+  const s = spotById(x.spot_id);
+  const when = `下一站，第 ${i + 1} 站${x.arrival_time ? `，預計 ${String(x.arrival_time).slice(0, 5)}` : ''}`;
+  const arrive = edit ? `<button type="button" data-a="arrive" data-v="${esc(x.id)}">${icon('check')}到了</button>` : '';
+  if (!s) return `<section class="ta-nextcard"><p>${when}</p><h3>這一站不公開</h3>${arrive ? `<div>${arrive}</div>` : ''}</section>`;
+  const facts = [kindName(s), areaOfSpot(s), s.open_hours].filter(Boolean).map(esc).join('・');
+  return `<section class="ta-nextcard"><p>${when}</p><h3>${esc(s.name)}</h3><p>${facts}</p><div>${externalLink(directionsUrl(s), '', `${icon('navigation')}帶我去`)}${arrive}</div></section>`;
+}
+
 function dayView(day: TripDay) {
   const stops = stopsOf(day.id);
   const edit = canEdit();
   const date = fullDate(dateOfDay(startDateOf(state.tripId), day.day_number));
   const sub = [day.title && `第 ${day.day_number} 天`, date, `${stops.length} 站`].filter(Boolean).join('・');
+  const route = stops.length > 1 ? `<button type="button" class="ta-ghost ta-nowrap" data-a="day-route" data-v="${esc(day.id)}">${icon('route')}路線</button>` : '';
+  const card = day.day_number === todayOf(state.tripId) ? nextCard(stops, edit) : '';
   const menu = edit ? `<button type="button" class="ta-ghost ta-sq" data-a="day-menu" aria-label="這一天的選項">${icon('dots')}</button>` : '';
   const list = stops.length
     ? `<ol class="ta-stops" data-day="${esc(day.id)}">${stops.map((x, i) => stopHtml(x, i, stops, edit)).join('')}</ol>`
     : empty('map-pin-plus', `第 ${day.day_number} 天還是空的`, edit ? '按「加入景點」，從收集好的景點裡挑。' : '這一天還在規劃。');
   const add = edit ? `<button type="button" class="${stops.length ? 'ta-ghost' : 'ta-main'} ta-w" data-a="pick" data-v="${esc(day.id)}">${icon('plus')}加入景點</button>` : '';
-  return `<div class="ta-pad">${mapClosed()}${tripNote()}<div class="ta-dayhd"><div><h2>${esc(day.title || `第 ${day.day_number} 天`)}</h2><p>${sub}</p></div>${menu}</div>${list}${add}${edit && stops.length ? nearbyHtml(day) : ''}</div>`;
+  return `<div class="ta-pad">${mapClosed()}${tripNote()}<div class="ta-dayhd"><div><h2>${esc(day.title || `第 ${day.day_number} 天`)}</h2><p>${sub}</p></div>${route}${menu}</div>${card}${list}${add}${edit && stops.length ? nearbyHtml(day) : ''}</div>`;
 }
 
 // ---- 地圖 ----

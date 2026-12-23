@@ -2,6 +2,7 @@
 import { initialSelection, sortTrips } from '../trip-order';
 import { areaOf } from './area';
 import { canEditTrip, GUEST, type Identity } from './permissions';
+import { todayDayNumber } from './plan';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
 import type { Data, DaySpot, Route, Spot, SpotSubtype, SpotType, Trip, TripDay } from './types';
 
@@ -47,6 +48,11 @@ export const stopsOf = (dayId: unknown): DaySpot[] =>
   state.data.daySpots.filter((x) => same(x.day_id, dayId)).sort((a, b) => a.order_index - b.order_index);
 export const canEdit = () => canEditTrip(state.identity, state.tripId);
 export const startDateOf = (tripId: unknown): string => state.data.schedules[String(tripId)] ?? '';
+export const todayOf = (tripId: unknown): number => todayDayNumber(startDateOf(tripId), daysOf(tripId).map((d) => d.day_number));
+export function setStartDate(tripId: string, value: string) {
+  if (value) state.data.schedules[tripId] = value;
+  else delete state.data.schedules[tripId];
+}
 
 // 兩站之間存的走法(有方向)
 export const routesBetween = (from: unknown, to: unknown): Route[] =>
@@ -127,7 +133,7 @@ export const asNewRows = (rows: DaySpot[]) => rows.map(({ id: _id, created_at: _
 // 換行程時重設搜尋、篩選、選取、選中的景點(TRIP_REDESIGN_SPEC 4.1)
 export function setTrip(id: string | null) {
   state.tripId = id;
-  state.day = 0;
+  state.day = todayOf(id); // 旅行期間直接看當天，其他時候是總覽
   state.filters = { ...NO_FILTERS };
   state.showChain = false;
   state.currentId = null;
@@ -140,7 +146,7 @@ export function setTrip(id: string | null) {
 export function readUrl() {
   const p = new URLSearchParams(window.location.search);
   const tab = p.get('tab') as Tab;
-  return { tripId: p.get('trip'), tab: TABS.includes(tab) ? tab : null, day: Number(p.get('day')) || 0, spotId: p.get('spot') };
+  return { tripId: p.get('trip'), tab: TABS.includes(tab) ? tab : null, day: p.has('day') ? Number(p.get('day')) || 0 : null, spotId: p.get('spot') };
 }
 
 export function writeUrl() {
@@ -158,9 +164,10 @@ export function writeUrl() {
 // 參數無效時退回預設，不顯示錯誤
 export function applyUrl(url: ReturnType<typeof readUrl>) {
   const tripId = tripById(url.tripId)?.id ?? initialSelection(trips(), state.data.countries).tripId;
-  setTrip(tripId ? String(tripId) : null);
-  state.tab = url.tab ?? 'spots';
-  state.day = daysOf(tripId).some((d) => d.day_number === url.day) ? url.day : 0;
+  setTrip(tripId ? String(tripId) : null); // 會先把 day 設成今天(不在旅行期間是總覽)
+  // 沒指定分頁(規格 3.2)：有天數或可以編輯就開行程，其他人開景點
+  state.tab = url.tab ?? (daysOf(tripId).length || canEdit() ? 'plan' : 'spots');
+  if (url.day != null) state.day = daysOf(tripId).some((d) => d.day_number === url.day) ? url.day : 0;
   const spot = spotById(url.spotId);
   state.openSpotId = spot && same(spot.trip_id, tripId) ? String(spot.id) : null;
   state.currentId = state.openSpotId;

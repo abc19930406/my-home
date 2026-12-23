@@ -173,6 +173,10 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     render();
   });
   window.addEventListener('online', () => void load());
+  // 分頁放過夜再回來時，重新算「今天」
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && started && state.tab === 'plan') render();
+  });
 
   render();
   void initMap(get('map'), {

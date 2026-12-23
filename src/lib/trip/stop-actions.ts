@@ -1,11 +1,12 @@
 // 行程頁的寫入：每一站的選單(時間、順序、移到別天、移出)、天的管理。
 import {
-  deleteDaySpots, deleteDays, fetchDaySpots, insertDaySpots, insertDays, saveDayOrder, updateDay, updateDaySpots, upsertDays,
+  deleteDaySpots, deleteDays, fetchDaySpots, insertDaySpots, insertDays, saveDayOrder, updateDay, updateDaySpots, updateSpots,
+  upsertDays,
 } from './data';
 import { moveItem } from './plan';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { asNewRows, daysOf, removeDaySpots, spotById, state, stopsOf, upsertDaySpots } from './store';
-import type { DaySpot, TripDay } from './types';
+import { asNewRows, daysOf, removeDaySpots, spotById, state, stopsOf, todayOf, upsertDaySpots, upsertSpots } from './store';
+import type { DaySpot, Spot, TripDay } from './types';
 import { $, actions, chip, esc, menu } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
@@ -46,6 +47,50 @@ actions['stop-down'] = (id) => {
   void moveStop(id, 1);
 };
 
+// ---- 到了 ----
+
+// done 寫在「那一天那一站」上；景點狀態跟著改，第二步寫不進去就把第一步撤掉
+async function writeDone(stopId: string, done: boolean, status: Spot['status'] | null) {
+  const before = !!stopById(stopId)?.is_done;
+  upsertDaySpots(await updateDaySpots([stopId], { is_done: done }));
+  if (!status) return;
+  try {
+    upsertSpots(await updateSpots([String(stopById(stopId)!.spot_id)], { status }));
+  } catch (err) {
+    upsertDaySpots(await updateDaySpots([stopId], { is_done: before }));
+    throw err;
+  }
+}
+
+function setDone(stopId: string, done: boolean, el?: HTMLElement) {
+  const x = stopById(stopId);
+  if (!x) return;
+  const spot = spotById(x.spot_id);
+  const old = spot ? spot.status || 'want' : null;
+  // 到了：想去的改成去過了。改回還沒到：別天也沒到過同一個景點，才改回想去
+  const elsewhere = state.data.daySpots.some((d) => d.is_done && String(d.id) !== stopId && String(d.spot_id) === String(x.spot_id));
+  const status = done ? (old === 'want' ? 'visited' : null) : old === 'visited' && !elsewhere ? 'want' : null;
+  void runWrite(done ? '記錄到了' : '改回還沒到', () => writeDone(stopId, done, status), el).then((ok) => {
+    if (!ok) return;
+    if (done) {
+      const panel = $('.ta-panel');
+      if (panel) panel.scrollTop = 0;
+    }
+    const message = done ? `到「${stopName(x)}」了` : '改回還沒到';
+    toast(message, () => void runWrite('復原', () => writeDone(stopId, !done, status ? old : null)));
+  });
+}
+
+actions.arrive = (id, el) => setDone(id, true, el);
+actions['stop-done'] = (id) => {
+  popSheet(1);
+  setDone(id, true);
+};
+actions['stop-undone'] = (id) => {
+  popSheet(1);
+  setDone(id, false);
+};
+
 // ---- 每一站的選單 ----
 
 actions['stop-menu'] = (id) => {
@@ -63,6 +108,9 @@ actions['stop-menu'] = (id) => {
           ['stop-time', 'clock', time ? '修改時間' : '記下時間', esc(time), id],
           i > 0 && ['stop-up', 'arrow-up', '往前移一站', '', id],
           i < stops.length - 1 && ['stop-down', 'arrow-down', '往後移一站', '', id],
+          x.is_done
+            ? ['stop-undone', 'arrow-back-up', '改回還沒到', '', id]
+            : todayOf(state.tripId) === dayById(x.day_id)?.day_number && ['stop-done', 'check', '標成到過', '', id],
           daysOf(state.tripId).length > 1 && ['stop-move', 'calendar', '移到別天', '', id],
           ['stop-remove', 'x', '移出這一天', '景點還是留在景點清單', id],
         ]),
