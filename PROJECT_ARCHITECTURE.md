@@ -278,7 +278,8 @@ if (!session) {
 - **預設分頁**(規格 3.2):網址沒有 `tab` 時,有天數或可編輯就開行程(旅行期間開當天),否則開景點
 - **出發日**是純日期 `YYYY-MM-DD`,一律當裝置當地日期,不可經過 `toISOString()`。訪客讀不到,也不存進離線快取
 - **地圖**只有一個實例:景點頁用 `showMarkers`,行程頁用 `showPlan`,兩者互相清掉標記。視野只在換行程、換天、按「顯示全部」時改變
-- **收藏**(第 4 階段):`items.ts` 是純函式(範圍、分類、想買數量),`view-items.ts` 圖鑑,`item-sheet.ts` 詳情,`item-form.ts` 表單,`item-actions.ts` 寫入(站長的想買寫 `japan_items`,其他人寫 `wishlist_items`)。收藏資料放在 `Data.shelf`,讀失敗是 `null`、只影響收藏分頁。權限用 `permissions.ts` 的 `canWish`／`canAddItem`／`canEditItem`(對應資料庫的 `can_wishlist_item` 與 `japan_items` 寫入政策)
+- **收藏**(第 4 階段):`items.ts` 是純函式(範圍、分類、想買數量),`view-items.ts` 圖鑑,`item-sheet.ts` 詳情,`item-form.ts` 表單,`item-actions.ts` 寫入(站長的想買寫 `japan_items`,其他人寫 `wishlist_items`),`buy-list.ts` 想買清單,`explore.ts` 探索日本。收藏資料放在 `Data.shelf`,讀失敗是 `null`、只影響收藏分頁。權限用 `permissions.ts` 的 `canWish`／`canAddItem`／`canEditItem`(對應資料庫的 `can_wishlist_item` 與 `japan_items` 寫入政策)
+- **收藏的離線備存**:`trip-cache-v1` 內的收藏只留自己的 `wishlist_items`,朋友的名字與想買不存。網站沒有 Service Worker,沒網路時無法重新打開網頁
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱

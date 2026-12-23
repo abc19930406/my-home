@@ -195,6 +195,8 @@
 - **沒有資料庫、RLS、金鑰或 API 路由異動**
 - A 批只新增讀取:`japan_categories`、`japan_items`、`wishlist_items`(登入者讀得到全部,訪客 0 筆)、`status.japan_explore_public`、`allowed_users`(只有站長讀,取朋友顯示名稱)。圖片網址經 `safeHttpUrl()`
 - B 批新增寫入:`japan_items`(新增／修改／刪除、`owner_wishlist`／`owner_quantity`)、`wishlist_items`(自己的新增／數量／刪除)、`japan_images` 上傳(檔名改用隨機 UUID)。都經 `data.ts` 核對筆數,由既有 RLS 與 `images_restrict_*` 把關;畫面上的按鈕判斷(`canWish`／`canEditItem`)只決定顯示
+- C 批新增寫入:`japan_items.purchased_at`(畫面只給站長;資料庫沒有另外擋國家協作者改自己品項的這個欄位)。`/api/explore` 沿用既有路由,沒有改動(本來就不需登入即可呼叫)
+- 離線備存不存朋友的想買紀錄與顯示名稱。朋友在畫面上看不到別人的想買,但資料庫仍允許任何登入帳號讀取 `wishlist_items`,要到第 6 階段的 SQL 才收緊
 
 ---
 
