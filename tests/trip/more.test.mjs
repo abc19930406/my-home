@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeCategories, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
+import { activeCategories, categoryIds, reorder, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
 
 const trips = [
   { id: 'a', name: '泰國', country_id: 'th' },
@@ -37,4 +37,17 @@ test('走法依起訖分組，方向不同算兩組，看不到景點的略過',
   const r = (from, to) => ({ origin_spot_id: from, destination_spot_id: to, mode: '地鐵' });
   const pairs = routesByPair([r(1, 2), r(1, 2), r(2, 1), r(1, 9)], new Set(['1', '2']));
   assert.deepEqual(pairs.map((p) => [p.from, p.to, p.routes.length]), [['1', '2', 2], ['2', '1', 1]]);
+});
+
+test('調整國家順序：對調相鄰、重新編號、只回傳有變的', () => {
+  const list = [{ id: 'a', sort_order: 0 }, { id: 'b', sort_order: 1 }, { id: 'c', sort_order: 5 }];
+  assert.deepEqual(reorder(list, 'b', -1), [{ id: 'b', sort_order: 0 }, { id: 'a', sort_order: 1 }, { id: 'c', sort_order: 2 }]);
+  assert.deepEqual(reorder(list, 'a', -1), []);
+  assert.deepEqual(reorder(list, 'x', 1), []);
+});
+
+test('分類連同子分類', () => {
+  const list = [{ id: 1, parent_id: null }, { id: 2, parent_id: 1 }, { id: 3, parent_id: null }];
+  assert.deepEqual(categoryIds(list, '1'), ['1', '2']);
+  assert.deepEqual(categoryIds(list, '2'), ['2']);
 });

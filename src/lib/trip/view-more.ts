@@ -1,4 +1,5 @@
 // 「更多」分頁(TRIP_REDESIGN_SPEC 4.11)：沒有內容又不能改的項目不顯示。
+import { orphanSpots } from './manage';
 import { routesByPair } from './more';
 import { spotsOf, state, trip } from './store';
 import { esc, menu } from './ui';
@@ -17,6 +18,7 @@ export function renderMore(frame: Frame) {
   const { resources } = state.data;
   const saved = t ? routesByPair(state.data.routes, new Set(spotsOf(t.id).map((s) => String(s.id)))).reduce((n, p) => n + p.routes.length, 0) : 0;
   const count = (n: number) => (n ? `${n} 張` : '還沒加入');
+  const orphans = orphanSpots().length;
   const sections = [
     t
       ? section(esc(`${t.emoji || '🧳'} ${t.name}`), [
@@ -27,7 +29,16 @@ export function renderMore(frame: Frame) {
           admin && ['trip-settings', 'settings', '行程設定', '名稱、出發日、協作者'],
         ])
       : '',
-    admin ? section('整個網站共用', [['trips', 'arrows-sort', '行程順序與預設行程', '決定打開頁面先看到哪一趟']]) : '',
+    admin
+      ? section('整個網站共用', [
+          ['trips', 'arrows-sort', '行程順序與預設行程', '決定打開頁面先看到哪一趟'],
+          ['countries', 'world', '國家與收藏協作者', '誰可以在哪個國家新增收藏'],
+          ['types', 'category', '景點類型', '類型、子類型、連鎖店'],
+          ['categories', 'tags', '收藏分類', '分類、探索日本是否公開'],
+          ['import-page', 'upload', '匯入 Google 地圖收藏', '到匯入頁面'],
+          orphans > 0 && ['orphans', 'map-pin-off', '沒有歸屬的景點', `${orphans} 個`],
+        ])
+      : '',
     section('帳號', [
       identity.userId ? ['account', 'user', '你的帳號', '查看權限或登出'] : ['login', 'login', '登入', '朋友登入後可以標記想買的東西'],
     ]),

@@ -48,3 +48,9 @@ export async function updateRow<T>(table: string, id: unknown, changes: object):
 export async function deleteRow(table: string, id: unknown): Promise<void> {
   expect(await client().from(table).delete().eq('id', id).select('id'), 1);
 }
+
+export async function listWhere<T = { id: string }>(table: string, column: string, value: unknown): Promise<T[]> {
+  const { data, error } = await client().from(table).select('*').eq(column, value);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as T[];
+}

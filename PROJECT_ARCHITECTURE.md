@@ -283,6 +283,7 @@ if (!session) {
 - **刪除品項**:資料庫會連帶刪掉該品項的 `wishlist_items`(外鍵 CASCADE),Storage 的照片檔不會一起刪
 - **更多**(第 5 階段):`view-more.ts` 清單(沒內容又不能改的項目不顯示),`trip-settings.ts` 注意事項／行程設定／協作者,`trip-delete.ts` 刪除行程(「一起刪除」時先刪行程再刪景點),`data-more.ts` 讀寫,`more.ts` 純函式
 - **優惠券與地鐵圖**:`resources.ts`;公開內容,和其他資料一起讀進 `Data.resources` 並存離線快取,讀失敗只影響這兩項。能編輯行程的人點分類會寫進 `trip_subway_categories`,其他人只是暫時篩選
+- **整站管理**:`manage.ts`(國家、收藏協作者、景點類型、收藏分類、沒有歸屬的景點),只有站長看得到。有資料在用的國家／類型／分類不給刪(送出前再向資料庫查一次)
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱

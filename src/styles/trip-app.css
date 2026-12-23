@@ -296,6 +296,14 @@
 .ta-maps figcaption { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 14px; overflow-wrap: anywhere; }
 .ta-app .ta-acts > a { width: 40px; height: 44px; display: grid; place-items: center; color: var(--mute); }
 
+.ta-line { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid var(--line) !important; }
+.ta-line > span:not(.ta-acts) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ta-line small { display: block; font-size: 14px; color: var(--mute); }
+.ta-line.ta-sub-line { padding-left: 20px; }
+.ta-line > .ta-acts { flex: none; align-items: center; }
+.ta-acts button:disabled { opacity: .3; }
+.ta-acts .ta-sw.ta-mini { width: auto; gap: 6px; border-bottom: 0 !important; font-size: 14px; padding: 0 4px; }
+
 /* ---- 按鈕、空狀態、讀取中 ---- */
 .ta-ghost { text-decoration: none; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px !important; border-radius: 10px; border: 1px solid var(--line) !important; background: var(--card) !important; font-size: 15px !important; white-space: nowrap; }
 .ta-ghost:hover { background: var(--oak-soft) !important; }
@@ -359,7 +367,7 @@
 .ta-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .ta-two.ta-emoji { grid-template-columns: 84px 1fr; }
 .ta-sw { display: flex; justify-content: space-between; align-items: center; min-height: 52px; width: 100%; gap: 12px; border-bottom: 1px solid var(--line) !important; }
-.ta-sw small { color: var(--mute); font-size: 14px; }
+.ta-sw small { display: block; color: var(--mute); font-size: 14px; }
 .ta-sw > i { width: 50px; height: 30px; border-radius: 15px; background: #c9bca8; position: relative; flex: none; transition: background .15s; }
 .ta-sw > i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
 .ta-sw[aria-checked='true'] > i { background: var(--ok); }
