@@ -456,6 +456,13 @@ import '../styles/travel.css';
             </select>
           </div>
 
+          <!-- 不公開：只有站長和該行程協作者讀得到 -->
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
+              <input type="checkbox" id="travel-spot-private" /> 只給我和協作者看
+            </label>
+          </div>
+
           <!-- 地址 (Geocoding 自動經緯度) -->
           <div class="form-group">
             <label for="spot-address">地址 <span style="color: var(--color-danger)">*</span></label>
@@ -4131,9 +4138,17 @@ import '../styles/travel.css';
       const spotLatInput = document.getElementById('spot-lat') as HTMLInputElement;
       const spotLngInput = document.getElementById('spot-lng') as HTMLInputElement;
 
+      // 類型是住宿就自動打勾；只會打勾、不會自動取消(與資料庫觸發器一致)
+      const spotPrivateCheckbox = document.getElementById('travel-spot-private') as HTMLInputElement;
+      const checkPrivateForLodging = () => {
+        const type = spotTypesCache.find(t => String(t.id) === spotCategorySelect.value);
+        if (type?.is_lodging) spotPrivateCheckbox.checked = true;
+      };
+
       // 類型變更連動
       spotCategorySelect?.addEventListener('change', (e) => {
         renderSpotSubcategoryOptions(); // 動態更新子類型選項
+        checkPrivateForLodging();
       });
 
       // 狀態變更連動評價顯隱
@@ -4240,6 +4255,7 @@ import '../styles/travel.css';
         const type = match && spotTypesCache.find(t => t.name === match.type);
         spotCategorySelect.value = type ? type.id : '';
         (window as any).renderSpotSubcategoryOptions();
+        checkPrivateForLodging();
         const sub = type && match.sub && spotSubtypesCache.find(s => s.spot_type_id === type.id && s.name === match.sub);
         const subSelect = document.getElementById('spot-subtype') as HTMLSelectElement | null;
         if (subSelect) subSelect.value = sub ? sub.id : '';
@@ -4301,6 +4317,7 @@ import '../styles/travel.css';
         if (spotTypesCache.length > 0) {
           spotCategorySelect.value = spotTypesCache[0].id;
           renderSpotSubcategoryOptions();
+          checkPrivateForLodging();
         }
 
         if (spotRatingGroup) spotRatingGroup.style.display = 'none';
@@ -4505,6 +4522,8 @@ import '../styles/travel.css';
         document.getElementById('spot-name').value = spot.name || '';
         // 類型為空就顯示「未分類」，不自動預選第一個類型
         spotCategorySelect.value = spot.spot_type_id || '';
+        // 編輯時照原值，不依類型改動
+        spotPrivateCheckbox.checked = spot.is_private === true;
         
         renderSpotSubcategoryOptions();
         const spotSubtypeSelect = document.getElementById('spot-subtype');
@@ -4602,6 +4621,7 @@ import '../styles/travel.css';
           place_id: placeId,
           spot_type_id: spotTypeId,
           spot_subtype_id: spotSubtypeId,
+          is_private: spotPrivateCheckbox.checked,
           address,
           lat,
           lng,
