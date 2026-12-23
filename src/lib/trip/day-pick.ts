@@ -1,6 +1,7 @@
 // 把景點加進某一天：「加入景點」清單(依離最後一站的距離)與「順路還可以去」(TRIP_REDESIGN_SPEC 4.3)。
 import { deleteDaySpots, fetchDaySpots, insertDaySpots, saveDayOrder } from './data';
 import { between, formatDistance, type LatLng } from './geo';
+import { fitAll } from './map';
 import { suggestNearby } from './plan';
 import { openSheet, toast } from './sheet';
 import { openSpotForm } from './spot-form';
@@ -70,9 +71,14 @@ export function openPick(dayId: string) {
   if (offlineBlocked()) return;
   pickDay = dayId;
   query = '';
+  const before = stopsOf(dayId).length;
   openSheet({
     live: true,
     side: true,
+    // 原本不到兩站時，地圖還停在全部或單一站上；加完後顯示整天
+    closed: () => {
+      if (before < 2 && stopsOf(dayId).length > before) fitAll();
+    },
     view: () => {
       const day = dayById(pickDay);
       if (!day) return null;
