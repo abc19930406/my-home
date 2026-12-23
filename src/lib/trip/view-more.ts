@@ -1,5 +1,6 @@
 // 「更多」分頁(TRIP_REDESIGN_SPEC 4.11)：沒有內容又不能改的項目不顯示。
-import { state, trip } from './store';
+import { routesByPair } from './more';
+import { spotsOf, state, trip } from './store';
 import { esc, menu } from './ui';
 import type { Frame } from './view-spots';
 
@@ -13,10 +14,16 @@ export function renderMore(frame: Frame) {
   const admin = identity.isAdmin;
   const t = trip();
   const note = t?.note?.trim();
+  const { resources } = state.data;
+  const saved = t ? routesByPair(state.data.routes, new Set(spotsOf(t.id).map((s) => String(s.id)))).reduce((n, p) => n + p.routes.length, 0) : 0;
+  const count = (n: number) => (n ? `${n} 張` : '還沒加入');
   const sections = [
     t
       ? section(esc(`${t.emoji || '🧳'} ${t.name}`), [
           (admin || !!note) && ['trip-note', 'notes', '注意事項', note ? esc(note.split('\n')[0]) : '簽證、保險、集合時間都可以放'],
+          ['transit', 'route', '交通方式', saved ? `存了 ${saved} 種走法` : '查兩個景點之間怎麼走'],
+          (admin || !!resources?.coupons.length) && ['coupons', 'ticket', '優惠券', resources ? count(resources.coupons.length) : '讀取失敗'],
+          (admin || !!resources?.maps.length) && ['subway', 'map-2', '地鐵圖', resources ? count(resources.maps.length) : '讀取失敗'],
           admin && ['trip-settings', 'settings', '行程設定', '名稱、出發日、協作者'],
         ])
       : '',

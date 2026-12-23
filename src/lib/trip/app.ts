@@ -15,6 +15,7 @@ import { openSpotFormAt } from './spot-form';
 import './spot-bulk';
 import './item-form';
 import './item-sheet';
+import './resources';
 import './trip-delete';
 import './trip-settings';
 import './trip-switcher';

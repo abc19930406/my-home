@@ -11,7 +11,7 @@ import {
 } from './store';
 import { openSpotForm } from './spot-form';
 import type { Spot } from './types';
-import { actions, chip, empty, esc, externalLink, icon, linkify } from './ui';
+import { $, actions, chip, empty, esc, externalLink, icon, linkify } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
 const RATINGS: [string, string][] = [
@@ -99,7 +99,12 @@ ${edit ? `<button type="button" data-a="schedule" data-v="${esc(id)}">${icon('ca
 
 actions.photo = (url) => {
   const safe = safeHttpUrl(url);
-  if (safe) openSheet({ view: () => ({ title: '照片', body: `<img class="ta-photo-full" src="${esc(safe)}" alt="">` }) });
+  if (!safe) return;
+  openSheet({
+    view: () => ({ title: '照片', body: `<img class="ta-photo-full" src="${esc(safe)}" alt="">` }),
+    // 點一下放大、再點一下縮回；放大後用手指拖著看(地鐵圖、優惠券)
+    mount: (el) => $('.ta-photo-full', el)?.addEventListener('click', (e) => (e.target as Element).classList.toggle('ta-zoomed')),
+  });
 };
 
 actions.copy = (id) => {

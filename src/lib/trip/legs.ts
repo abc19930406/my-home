@@ -3,11 +3,13 @@ import { safeHttpUrl } from '../escape-html';
 import { deleteRoute, insertRoutes, updateRoute } from './data';
 import { between, formatDistance } from './geo';
 import { legUrl, segmentUrl, type TravelMode } from './maps-url';
+import { routesByPair } from './more';
 import { routeSegments } from './plan';
+import { mapCategories } from './resources';
 import { openSheet, popSheet, toast } from './sheet';
-import { canEdit, routesBetween, spotById, state, stopsOf } from './store';
+import { canEdit, routesBetween, spotById, spotsOf, state, stopsOf } from './store';
 import type { Route, Spot } from './types';
-import { $, actions, esc, externalLink, icon, linkify } from './ui';
+import { $, actions, empty, esc, externalLink, icon, linkify } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
 const MODES = ['地鐵', '電車', '公車', '步行', '計程車', '自駕', '搭船', '其他'];
@@ -36,7 +38,7 @@ function routeHtml(r: Route, edit: boolean) {
   const acts = edit
     ? `<span class="ta-acts"><button type="button" data-a="route-edit" data-v="${esc(r.id)}" aria-label="修改這個走法">${icon('pencil')}</button><button type="button" data-a="route-delete" data-v="${esc(r.id)}" aria-label="刪除這個走法">${icon('trash')}</button></span>`
     : '<span></span>';
-  return `<div>${icon(modeIcon(r.mode))}<p><b>${esc(r.mode)}</b>${head ? `　${head}` : ''}${r.note ? `\n${linkify(r.note)}` : ''}${url ? `\n${externalLink(url, '', '時刻表')}` : ''}</p>${acts}</div>`;
+  return `<div>${icon(modeIcon(r.mode))}<p><b>${esc(r.mode)}</b>${head ? `　${head}` : ''}${r.note ? `\n${linkify(r.note)}` : ''}${url ? `\n${externalLink(url, '', '時刻表')}` : ''}${r.subway_map_category ? `\n<button type="button" class="ta-link" data-a="subway" data-v="${esc(r.subway_map_category)}">${icon('map-2')} ${esc(r.subway_map_category)}地鐵圖</button>` : ''}</p>${acts}</div>`;
 }
 
 function legView() {
@@ -59,9 +61,54 @@ ${routes.length ? `<h3 class="ta-h3">存過的走法</h3><div class="ta-routes">
   };
 }
 
-actions.leg = (from, el) => {
-  pair = { from, to: el.dataset.to ?? '' };
+function openLeg(from: string, to: string) {
+  pair = { from, to };
   openSheet({ live: true, view: legView });
+}
+actions.leg = (from, el) => openLeg(from, el.dataset.to ?? '');
+
+// ---- 這趟存過的走法(更多 → 交通方式) ----
+
+actions.transit = () =>
+  openSheet({
+    live: true,
+    view: () => {
+      const spots = spotsOf(state.tripId);
+      const pairs = routesByPair(state.data.routes, new Set(spots.map((s) => String(s.id))));
+      return {
+        title: '交通方式',
+        flush: true,
+        body: pairs.length
+          ? pairs
+              .map(
+                (p) =>
+                  `<button type="button" class="ta-tr" data-a="leg" data-v="${esc(p.from)}" data-to="${esc(p.to)}"><span>${icon(modeIcon(p.routes[0].mode))}</span><span><span class="ta-nm">${esc(spotById(p.from)?.name)} → ${esc(spotById(p.to)?.name)}</span><span class="ta-mt">${p.routes.map((r) => esc(r.mode) + (r.duration_minutes ? ` ${r.duration_minutes} 分` : '')).join('、')}</span></span>${icon('chevron-right')}</button>`
+              )
+              .join('')
+          : empty('route', '還沒存走法', '在行程頁點兩站之間的連線，就能查路線或記下來。'),
+        footer: spots.length > 1 ? '<button type="button" class="ta-main" data-a="find-route">查兩個景點怎麼走</button>' : undefined,
+      };
+    },
+  });
+
+actions['find-route'] = () => {
+  const spots = [...spotsOf(state.tripId)].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  if (spots.length < 2) return;
+  const options = (selected: number) => spots.map((s, i) => `<option value="${esc(s.id)}"${i === selected ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  openSheet({
+    view: () => ({
+      title: '查兩個景點怎麼走',
+      body: `<label class="ta-fld"><span>從</span><select id="ta-w-a">${options(0)}</select></label><label class="ta-fld"><span>到</span><select id="ta-w-b">${options(1)}</select></label>
+<button type="button" class="ta-link" data-role="flip">${icon('arrows-up-down')}起點終點對調</button>`,
+      footer: '<button type="button" class="ta-main" data-role="go">查</button>',
+    }),
+    mount: (el) => {
+      const a = $<HTMLSelectElement>('#ta-w-a', el)!;
+      const b = $<HTMLSelectElement>('#ta-w-b', el)!;
+      $('[data-role="flip"]', el)!.addEventListener('click', () => ([a.value, b.value] = [b.value, a.value]));
+      $('[data-role="go"]', el)!.addEventListener('click', () => (a.value === b.value ? toast('起點和終點一樣') : openLeg(a.value, b.value)));
+    },
+  });
 };
 
 // ---- 走法表單 ----
@@ -70,6 +117,8 @@ function openRouteForm(route: Route | null) {
   if (offlineBlocked()) return;
   const { from, to } = pair;
   const modes = route && !MODES.includes(route.mode) ? [route.mode, ...MODES] : MODES;
+  const category = route?.subway_map_category ?? '';
+  const categories = [...new Set([...mapCategories(), ...(category ? [category] : [])])];
   let dirty = false;
   openSheet({
     dirty: () => dirty,
@@ -79,7 +128,8 @@ function openRouteForm(route: Route | null) {
 <div class="ta-two"><label class="ta-fld"><span>幾分鐘</span><input type="number" inputmode="numeric" min="0" max="1440" id="ta-r-min" value="${esc(route?.duration_minutes ?? '')}"></label>
 <label class="ta-fld"><span>費用</span><input type="text" id="ta-r-cost" value="${esc(route?.cost ?? '')}" placeholder="例如 ¥260" autocomplete="off"></label></div>
 <label class="ta-fld"><span>怎麼走</span><textarea id="ta-r-note" placeholder="在哪站上車、哪裡轉乘">${esc(route?.note ?? '')}</textarea></label>
-<label class="ta-fld"><span>時刻表網址</span><input type="url" id="ta-r-url" inputmode="url" value="${esc(route?.timetable_url ?? '')}" autocomplete="off"></label>`,
+<label class="ta-fld"><span>時刻表網址</span><input type="url" id="ta-r-url" inputmode="url" value="${esc(route?.timetable_url ?? '')}" autocomplete="off"></label>
+${categories.length ? `<label class="ta-fld"><span>對應地鐵圖分類</span><select id="ta-r-map"><option value="">不指定</option>${categories.map((c) => `<option${c === category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}`,
       footer: '<button type="button" class="ta-main" data-role="save">儲存</button>',
     }),
     mount: (el) => {
@@ -94,8 +144,9 @@ function openRouteForm(route: Route | null) {
           return input.focus();
         }
         const minutes = Math.min(1440, Math.max(0, Math.floor(Number(value('min')) || 0)));
-        // 地鐵圖分類不在這個表單裡，修改時原樣保留
         const fields = {
+          // 沒有任何地鐵圖時表單沒有這一欄，原樣保留
+          subway_map_category: $<HTMLSelectElement>('#ta-r-map', el) ? value('map') || null : category || null,
           mode: value('mode'),
           duration_minutes: minutes || null,
           cost: value('cost') || null,

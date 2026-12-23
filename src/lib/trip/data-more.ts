@@ -34,3 +34,17 @@ export async function spotIdsOfTrip(tripId: string): Promise<string[]> {
 export async function deleteTrip(id: string): Promise<void> {
   expect(await client().from('trips').delete().eq('id', id).select('id'), 1);
 }
+
+// ---- 單筆資料表：優惠券、地鐵圖、分類、類型、國家 ----
+
+export async function insertRow<T>(table: string, row: object): Promise<T> {
+  return expect<T>(await client().from(table).insert([row]).select('*'), 1)[0];
+}
+
+export async function updateRow<T>(table: string, id: unknown, changes: object): Promise<T> {
+  return expect<T>(await client().from(table).update(changes).eq('id', id).select('*'), 1)[0];
+}
+
+export async function deleteRow(table: string, id: unknown): Promise<void> {
+  expect(await client().from(table).delete().eq('id', id).select('id'), 1);
+}

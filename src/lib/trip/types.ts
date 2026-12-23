@@ -117,6 +117,34 @@ export interface Wish {
   quantity?: number | null;
 }
 
+export interface Coupon {
+  id: string;
+  title: string;
+  description?: string | null;
+  link_url?: string | null;
+  image_url?: string | null;
+}
+
+export interface SubwayMap {
+  id: string;
+  title: string;
+  category: string;
+  image_url: string;
+  external_url?: string | null;
+}
+
+export interface TripCategory {
+  id: string;
+  trip_id: string;
+  category: string;
+}
+
+export interface Resources {
+  coupons: Coupon[];
+  maps: SubwayMap[];
+  tripCategories: TripCategory[];
+}
+
 export interface Collaborator {
   id: string;
   trip_id: string;
@@ -135,6 +163,7 @@ export interface Shelf {
 
 export interface Data {
   shelf: Shelf | null; // null = 收藏沒讀到，只影響收藏分頁
+  resources: Resources | null; // 優惠券與地鐵圖，都是公開內容；null = 沒讀到
   countries: Country[];
   trips: Trip[];
   types: SpotType[];

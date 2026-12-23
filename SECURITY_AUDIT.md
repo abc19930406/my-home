@@ -202,6 +202,7 @@
 ### `/trip-new` 更多與 AI(2026-12-24,改版規格第 5 階段)
 
 - A 批沒有資料庫、RLS、金鑰或 API 路由異動。新增寫入:`trips`(名稱、圖示、描述、注意事項、國家)、`trip_schedule`、`trip_collaborators`,皆沿用只限站長的既有政策,並核對受影響筆數。協作者名單只在站長打開面板時讀取,不進離線快取
+- B 批寫入 `travel_coupons`、`travel_subway_maps`(只限站長)、`trip_subway_categories`(能編輯該行程的人),沿用既有政策與 Storage bucket,圖片按儲存才上傳。使用者輸入的網址只有 http／https 才會變成連結
 
 ---
 

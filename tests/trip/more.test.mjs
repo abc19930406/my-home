@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteImpactText, moveChoices, validEmail } from '../../src/lib/trip/more.ts';
+import { activeCategories, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
 
 const trips = [
   { id: 'a', name: '泰國', country_id: 'th' },
@@ -25,4 +25,16 @@ test('協作者 Email 格式', () => {
   assert.ok(validEmail('a@b.co'));
   assert.ok(!validEmail('a@b'));
   assert.ok(!validEmail('a b@c.com'));
+});
+
+test('地鐵圖分類只取這一趟的', () => {
+  const rows = [{ id: 1, trip_id: 'a', category: '東京' }, { id: 2, trip_id: 'b', category: '曼谷' }];
+  assert.deepEqual([...activeCategories(rows, 'a')], ['東京']);
+  assert.deepEqual([...activeCategories(rows, 'x')], []);
+});
+
+test('走法依起訖分組，方向不同算兩組，看不到景點的略過', () => {
+  const r = (from, to) => ({ origin_spot_id: from, destination_spot_id: to, mode: '地鐵' });
+  const pairs = routesByPair([r(1, 2), r(1, 2), r(2, 1), r(1, 9)], new Set(['1', '2']));
+  assert.deepEqual(pairs.map((p) => [p.from, p.to, p.routes.length]), [['1', '2', 2], ['2', '1', 1]]);
 });

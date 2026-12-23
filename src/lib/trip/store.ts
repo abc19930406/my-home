@@ -11,7 +11,7 @@ const TABS: Tab[] = ['plan', 'spots', 'items', 'more'];
 const CACHE_KEY = 'trip-cache-v1';
 const HUES = ['#3E6B8A', '#B5642B', '#87507B', '#4C7A5E', '#6F6459'];
 
-export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {}, shelf: null });
+export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {}, shelf: null, resources: null });
 
 export const state = {
   phase: 'loading' as 'loading' | 'ready' | 'failed',

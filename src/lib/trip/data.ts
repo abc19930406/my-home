@@ -2,7 +2,7 @@
 // RLS 擋下寫入時不會回傳錯誤、只會影響 0 筆，所以每個寫入都要核對受影響筆數。
 import { fetchAllRows } from '../fetch-all';
 import { resolveIdentity, GUEST, type Identity } from './permissions';
-import type { Data, DaySpot, Item, Route, Shelf, Spot, Trip, TripDay, Wish } from './types';
+import type { Data, DaySpot, Item, Resources, Route, Shelf, Spot, Trip, TripDay, Wish } from './types';
 
 const PHOTO_BUCKET = 'travel_images';
 
@@ -19,7 +19,7 @@ async function all(table: string, orderBy = 'created_at'): Promise<any[]> {
 }
 
 export async function loadData(admin = false): Promise<Data> {
-  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf] = await Promise.all([
+  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources] = await Promise.all([
     all('countries', 'sort_order'),
     all('trips'),
     all('spot_types'),
@@ -30,8 +30,22 @@ export async function loadData(admin = false): Promise<Data> {
     all('spot_transport_routes'),
     loadSchedules(),
     loadShelf(admin),
+    loadResources(),
   ]);
-  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf };
+  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources };
+}
+
+// 讀失敗只影響優惠券與地鐵圖
+async function loadResources(): Promise<Resources | null> {
+  try {
+    const [coupons, maps, tripCategories] = await Promise.all([all('travel_coupons'), all('travel_subway_maps'), all('trip_subway_categories', 'id')]);
+    const order = (a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    // all() 是舊到新；反過來讓新的排前面
+    return { coupons: coupons.reverse().sort(order), maps: maps.reverse().sort(order), tripCategories };
+  } catch (err) {
+    console.warn('優惠券與地鐵圖讀取失敗：', err);
+    return null;
+  }
 }
 
 // 收藏讀失敗不讓整頁失敗，只有收藏分頁顯示重試
