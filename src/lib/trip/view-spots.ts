@@ -157,7 +157,11 @@ ${edit && list.length ? `<button type="button" data-a="select-mode">${state.sele
 
   if (!list.length) {
     let message: string;
-    if (q) {
+    // 只因為「都去過了」而空白時，清除篩選沒有用(預設就是想去)
+    const gone = !q && state.filters.status === 'want' ? filterSpots(all, { ...state.filters, status: 'all' }, info).length : 0;
+    if (gone) {
+      message = empty('circle-check', '這裡的景點都去過了', '', `<button type="button" class="ta-main" data-a="show-all">顯示 ${gone} 個去過的</button>`);
+    } else if (q) {
       message = empty('search-off', `沒有存過「${esc(q)}」`, edit ? '換個關鍵字，或直接到 Google 地圖找來加進這趟。' : '換個關鍵字試試。', edit ? googleButton(`到 Google 地圖找「${esc(q.slice(0, 12))}」`, 'ta-main') : '');
     } else if (all.length) {
       message = empty('map-pin-plus', '這個篩選下沒有景點', '放寬條件就會看到其他景點。', '<button type="button" class="ta-main" data-a="clear-filters">清除篩選</button>');
