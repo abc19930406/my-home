@@ -1,0 +1,24 @@
+---
+// /trip-new 的骨架，內容全部由 src/lib/trip/app.ts 畫。
+// data-no-ptr：清單在自己的區塊內捲動，要關掉 Layout 的下拉刷新。
+---
+
+<div class="ta-app" data-el="app" data-no-ptr>
+  <aside class="ta-rail" data-el="rail" aria-label="主要功能"></aside>
+  <header class="ta-top" data-el="top"></header>
+  <main class="ta-view" data-el="view">
+    <div class="ta-head">
+      <div data-el="notice"></div>
+      <div data-el="bar"></div>
+    </div>
+    <div class="ta-mapwrap">
+      <div class="ta-mapcanvas" data-el="map"></div>
+      <div class="ta-mapui" data-el="mapui"></div>
+    </div>
+    <div class="ta-panel" data-el="panel" tabindex="-1"></div>
+    <div class="ta-float" data-el="float"></div>
+  </main>
+  <nav class="ta-tabs" data-el="tabs" aria-label="主要功能"></nav>
+  <div class="ta-layer" data-el="layer"></div>
+  <div class="ta-toast" data-el="toast" role="status" aria-live="polite"></div>
+</div>

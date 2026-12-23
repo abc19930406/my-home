@@ -8,6 +8,13 @@ export function worldPixel({ lat, lng }: LatLng, zoom: number): [number, number]
   return [((lng + 180) / 360) * size, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size];
 }
 
+// 反向換算：長按地圖時把畫面位置換回經緯度
+export function fromWorldPixel(x: number, y: number, zoom: number): LatLng {
+  const size = 256 * 2 ** zoom;
+  const n = Math.PI - (2 * Math.PI * y) / size;
+  return { lat: (180 / Math.PI) * Math.atan(Math.sinh(n)), lng: (x / size) * 360 - 180 };
+}
+
 export interface Cluster<T> extends LatLng {
   items: T[];
 }

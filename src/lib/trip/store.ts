@@ -84,6 +84,31 @@ export function spotInfo(): SpotInfo {
   };
 }
 
+// ---- 寫入成功後更新手上的資料 ----
+
+export function upsertSpots(list: Spot[]) {
+  for (const spot of list) {
+    const i = state.data.spots.findIndex((s) => same(s.id, spot.id));
+    if (i < 0) state.data.spots.push(spot);
+    else state.data.spots[i] = spot;
+  }
+}
+
+export function removeSpots(ids: string[]) {
+  const gone = new Set(ids.map(String));
+  state.data.spots = state.data.spots.filter((s) => !gone.has(String(s.id)));
+  state.data.daySpots = state.data.daySpots.filter((x) => !gone.has(String(x.spot_id)));
+  if (state.currentId && gone.has(state.currentId)) state.currentId = null;
+}
+
+export const removeDaySpots = (ids: string[]) => {
+  const gone = new Set(ids.map(String));
+  state.data.daySpots = state.data.daySpots.filter((x) => !gone.has(String(x.id)));
+};
+
+// 放回剛移出的安排時不帶原本的 id，讓資料庫重新編號
+export const asNewRows = (rows: DaySpot[]) => rows.map(({ id: _id, created_at: _created, ...rest }) => rest as Partial<DaySpot>);
+
 // 換行程時重設搜尋、篩選、選取、選中的景點(TRIP_REDESIGN_SPEC 4.1)
 export function setTrip(id: string | null) {
   state.tripId = id;

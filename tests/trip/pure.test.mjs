@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { areaOf, compareAreaGroups, OTHER_AREA } from '../../src/lib/trip/area.ts';
 import { between, formatDistance, initialViewPoints, nearby } from '../../src/lib/trip/geo.ts';
-import { cluster, isStacked, worldPixel } from '../../src/lib/trip/cluster.ts';
+import { cluster, fromWorldPixel, isStacked, worldPixel } from '../../src/lib/trip/cluster.ts';
 import { directionsUrl, searchUrl } from '../../src/lib/trip/maps-url.ts';
 import { canEditTrip, resolveIdentity } from '../../src/lib/trip/permissions.ts';
 
@@ -57,6 +57,11 @@ test('合併標記：遠看併成一顆，放大後分開', () => {
   assert.ok(!isStacked(points));
   assert.ok(isStacked([points[0], { ...points[0] }]));
   assert.deepEqual(worldPixel({ lat: 0, lng: 0 }, 0), [128, 128]);
+});
+
+test('世界像素可以換回經緯度', () => {
+  const back = fromWorldPixel(...worldPixel({ lat: 35.68, lng: 139.76 }, 14), 14);
+  assert.ok(Math.abs(back.lat - 35.68) < 1e-9 && Math.abs(back.lng - 139.76) < 1e-9);
 });
 
 test('Google 地圖網址', () => {

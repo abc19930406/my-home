@@ -1,0 +1,196 @@
+// /trip-new 的進入點：讀資料、外框(頂列與四個分頁)、點擊分派。
+// 身份由頁面(trip-new.astro)傳進來，這裡不呼叫 getSession / onAuthStateChange。
+import { loadData, loadIdentity, useClient } from './data';
+import { initLogin } from './login';
+import { initMap } from './map';
+import { GUEST, resolveIdentity } from './permissions';
+import { closeSheets, hideToast, initSheets, refreshSheets, toast } from './sheet';
+import {
+  applyUrl, clearCache, emptyData, readCache, readUrl, saveCache, setRenderer, setTrip, state, trip, tripById, writeUrl,
+  type Tab,
+} from './store';
+import { initialSelection } from '../trip-order';
+import { openSpot } from './spot-detail';
+import { openSpotFormAt } from './spot-form';
+import './spot-bulk';
+import './trip-switcher';
+import { openStack, renderSpots, resetBar, selectOnMap, type Frame } from './view-spots';
+import { $, actions, empty, esc, icon } from './ui';
+import { setReload } from './write';
+
+const TABS: [Tab, string, string][] = [
+  ['plan', '行程', 'calendar-event'],
+  ['spots', '景點', 'map-pin'],
+  ['items', '收藏', 'shopping-bag'],
+  ['more', '更多', 'dots'],
+];
+
+export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
+  useClient(supabase);
+  initLogin(supabase);
+  const initialUrl = readUrl();
+  const get = (name: string) => $(`[data-el="${name}"]`, root)!;
+  const frame: Frame = { view: get('view'), bar: get('bar'), panel: get('panel'), float: get('float'), mapui: get('mapui') };
+  const top = get('top');
+  const tabs = get('tabs');
+  const rail = get('rail');
+  initSheets({ layer: get('layer'), toast: get('toast'), frame: [top, frame.view, tabs, rail] });
+
+  let started = false;
+  let userId: string | null | undefined; // undefined = 還不知道是誰
+  let user: { id: string; email?: string } | null = null;
+  let loadSeq = 0;
+
+  function renderFrame() {
+    const t = trip();
+    const { identity } = state;
+    const nav = TABS.map(([key, label, name]) => `<button type="button" data-a="tab" data-v="${key}"${state.tab === key ? ' aria-current="page"' : ''}>${icon(name)}${label}</button>`).join('');
+    tabs.innerHTML = nav;
+    const home = identity.isAdmin ? `<button type="button" data-a="home" aria-label="回首頁">${icon('home')}</button>` : '';
+    rail.innerHTML = home + nav;
+    const account = !identity.userId
+      ? '<button type="button" class="ta-login" data-a="login">登入</button>'
+      : `<button type="button" class="ta-ib" data-a="account" aria-label="帳號"><span class="ta-ava">${esc((identity.email || '?')[0].toUpperCase())}</span></button>`;
+    top.innerHTML = `${identity.isAdmin ? `<button type="button" class="ta-ib ta-mobile" data-a="home" aria-label="回首頁">${icon('home')}</button>` : ''}
+<button type="button" class="ta-tripbtn" data-a="trips" aria-haspopup="dialog"${state.phase === 'ready' ? '' : ' disabled'}><span aria-hidden="true">${esc(t?.emoji || '🧳')}</span><span class="ta-t">${esc(t?.name ?? (state.phase === 'loading' ? '讀取中' : '選擇行程'))}</span>${icon('chevron-down')}</button>
+<span class="ta-sp"></span>${state.phase === 'loading' ? '' : account}`;
+  }
+
+  const notices = () =>
+    (state.offline ? '<div class="ta-offline" role="alert"><span>連不上伺服器，先顯示上次讀到的內容。現在不能修改。</span><button type="button" data-a="retry">重試</button></div>' : '') +
+    (state.identity.role === 'stranger' ? '<div class="ta-offline" role="status"><span>這個帳號沒有被邀請，可以繼續瀏覽。</span></div>' : '');
+
+  function render() {
+    // 重畫後把焦點放回原本的按鈕(鍵盤操作)
+    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-el="view"] [data-a], [data-el="tabs"] [data-a], [data-el="rail"] [data-a], [data-el="top"] [data-a]');
+    const selector = focused ? `[data-a="${focused.dataset.a}"]${focused.dataset.v !== undefined ? `[data-v="${CSS.escape(focused.dataset.v)}"]` : ''}` : '';
+
+    root.dataset.tab = state.tab;
+    root.dataset.phase = state.phase;
+    frame.view.dataset.tab = state.tab;
+    renderFrame();
+    get('notice').innerHTML = notices();
+
+    const spots = state.phase === 'ready' && state.tab === 'spots' && !!state.tripId;
+    frame.view.dataset.map = spots ? 'on' : 'off';
+    if (!spots) {
+      resetBar();
+      frame.bar.innerHTML = frame.float.innerHTML = frame.mapui.innerHTML = '';
+      if (state.phase === 'loading') {
+        frame.panel.innerHTML = `<div class="ta-pad" aria-busy="true"><span class="ta-sub">讀取中…</span>${'<div class="ta-sk"></div>'.repeat(6)}</div>`;
+      } else if (state.phase === 'failed') {
+        frame.panel.innerHTML = empty('search-off', '讀取失敗', '請確認網路後再試一次。', '<button type="button" class="ta-main" data-a="retry">重試</button>');
+      } else if (!state.tripId) {
+        frame.panel.innerHTML = empty('map-pin-plus', '還沒有行程', state.identity.isAdmin ? '點上方的「選擇行程」新增第一趟。' : '規劃好之後會出現在這裡。');
+      } else {
+        const label = TABS.find((x) => x[0] === state.tab)![1];
+        frame.panel.innerHTML = empty(TABS.find((x) => x[0] === state.tab)![2], `「${label}」製作中`, '這一頁還沒做好，請先用原本的行程頁。', '<a class="ta-ghost" href="/trip">打開原本的行程頁</a>');
+      }
+    } else {
+      renderSpots(frame);
+    }
+
+    if (selector && document.activeElement === document.body) {
+      [...root.querySelectorAll<HTMLElement>(selector)].find((x) => x.offsetParent)?.focus({ preventScroll: true });
+    }
+    writeUrl();
+    refreshSheets();
+  }
+  setRenderer(render);
+
+  async function load() {
+    const seq = ++loadSeq;
+    const current = user;
+    const [identity, data] = await Promise.all([
+      loadIdentity(current, adminEmail).catch((err) => {
+        console.warn('身份讀取失敗：', err);
+        // 查不到協作權限時只當一般帳號；站長用 Email 比對，不需要查詢
+        return current
+          ? resolveIdentity({ userId: current.id, email: current.email ?? '', adminEmail, allowed: true, tripPermissions: [], countryIds: [] })
+          : GUEST;
+      }),
+      loadData().catch((err) => {
+        console.warn('資料讀取失敗：', err);
+        return null;
+      }),
+    ]);
+    if (seq !== loadSeq) return;
+
+    state.identity = identity;
+    const cached = data ? null : readCache();
+    if (data) state.data = data;
+    else if (state.phase !== 'ready') state.data = cached ?? emptyData();
+    state.offline = !data;
+    state.phase = data || cached || state.phase === 'ready' ? 'ready' : 'failed';
+
+    if (state.phase === 'ready') {
+      if (!started) {
+        started = true;
+        applyUrl(initialUrl);
+        render();
+        const open = state.openSpotId;
+        if (open) openSpot(open);
+      } else if (!tripById(state.tripId)) {
+        setTrip(initialSelection(state.data.trips, state.data.countries).tripId);
+      }
+      if (data) saveCache();
+    }
+    render();
+  }
+  setReload(load);
+
+  root.addEventListener('click', (e) => {
+    const el = (e.target as Element).closest<HTMLElement>('[data-a]');
+    if (!el || (el as HTMLButtonElement).disabled || !root.contains(el)) return;
+    actions[el.dataset.a!]?.(el.dataset.v ?? '', el);
+  });
+
+  actions.tab = (value) => {
+    closeSheets();
+    hideToast();
+    state.tab = value as Tab;
+    state.selection = null;
+    state.currentId = null;
+    frame.panel.scrollTop = 0;
+    render();
+  };
+  actions.home = () => window.location.assign('/');
+  actions.retry = () => {
+    if (state.phase === 'failed') {
+      state.phase = 'loading';
+      render();
+    }
+    void load().then(() => !state.offline && state.phase === 'ready' && toast('已重新連線'));
+  };
+  window.addEventListener('offline', () => {
+    state.offline = true;
+    render();
+  });
+  window.addEventListener('online', () => void load());
+
+  render();
+  void initMap(get('map'), {
+    select: selectOnMap,
+    stack: openStack,
+    longPress: (point) => void openSpotFormAt(point),
+    notice: (message) => toast(message),
+  });
+
+  return {
+    // 頁面取得或更換登入狀態時呼叫。身份沒變(只是換 token)就不重讀
+    setUser(next: { id: string; email?: string } | null) {
+      const id = next?.id ?? null;
+      if (id === userId) return;
+      const signedOut = userId !== undefined && userId !== null && id === null;
+      userId = id;
+      user = next;
+      if (signedOut) {
+        // 在別的分頁登出：清掉手上可能含不公開景點的資料，整頁重來
+        clearCache();
+        window.location.reload();
+        return;
+      }
+      void load();
+    },
+  };
+}

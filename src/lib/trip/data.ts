@@ -76,7 +76,8 @@ export async function deleteSpots(ids: string[]): Promise<void> {
   try {
     expect(await supabase.from('spots').delete().in('id', ids).select('id'), ids.length);
   } catch (err) {
-    if (removed.data?.length) await supabase.from('day_spots').insert(removed.data);
+    // 不帶原本的 id，讓資料庫重新編號
+    if (removed.data?.length) await supabase.from('day_spots').insert(removed.data.map(({ id, created_at, ...row }: any) => row));
     throw err;
   }
 }
