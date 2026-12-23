@@ -5,6 +5,7 @@ import { toast } from './sheet';
 let busy = false;
 let reload: () => Promise<void> = async () => {};
 export const setReload = (fn: typeof reload) => (reload = fn);
+export const refresh = () => reload();
 
 export const offlineBlocked = () => {
   if (state.offline) toast('目前沒有連線，這個動作先沒有執行');

@@ -276,6 +276,13 @@
 .ta-found .ta-nm { font-size: 15px; }
 .ta-found a { color: var(--red); }
 
+.ta-more { max-width: 640px; }
+.ta-more .ta-h3:first-child { margin-top: 0; }
+.ta-person { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px 10px; margin-bottom: 10px; background: var(--card); }
+.ta-person > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ta-person b { overflow-wrap: anywhere; min-width: 0; }
+.ta-person .ta-sw:last-of-type { border-bottom: 0 !important; }
+
 /* ---- 按鈕、空狀態、讀取中 ---- */
 .ta-ghost { text-decoration: none; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px !important; border-radius: 10px; border: 1px solid var(--line) !important; background: var(--card) !important; font-size: 15px !important; white-space: nowrap; }
 .ta-ghost:hover { background: var(--oak-soft) !important; }

@@ -199,6 +199,10 @@
 - 離線備存不存朋友的想買紀錄與顯示名稱。朋友在畫面上看不到別人的想買,但資料庫仍允許任何登入帳號讀取 `wishlist_items`,要到第 6 階段的 SQL 才收緊
 - `wishlist_items` 對 `japan_items`、`auth.users` 的外鍵皆為 `ON DELETE CASCADE`(2026-12-24 使用者以 `pg_constraint` 查得):刪品項會連帶刪掉所有人的想買紀錄,確認框已寫明。照片檔在 `japan_images` 是公開網址,刪品項後仍存在
 
+### `/trip-new` 更多與 AI(2026-12-24,改版規格第 5 階段)
+
+- A 批沒有資料庫、RLS、金鑰或 API 路由異動。新增寫入:`trips`(名稱、圖示、描述、注意事項、國家)、`trip_schedule`、`trip_collaborators`,皆沿用只限站長的既有政策,並核對受影響筆數。協作者名單只在站長打開面板時讀取,不進離線快取
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)

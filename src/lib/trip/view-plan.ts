@@ -4,7 +4,6 @@ import { between, formatDistance, type LatLng } from './geo';
 import { modeIcon } from './legs';
 import { showPlan, type PlanLine, type PlanMark } from './map';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
-import { openSheet } from './sheet';
 import { filterSpots, NO_FILTERS } from './spot-filter';
 import {
   areaOfSpot, canEdit, daysOf, emojiOf, kindName, render, routesBetween, spotById, spotInfo, spotsOf,
@@ -15,7 +14,7 @@ import './stop-actions';
 import { bindDrag } from './stop-drag';
 import type { DaySpot, Spot, TripDay } from './types';
 import { directionsUrl } from './maps-url';
-import { $, actions, chip, empty, esc, externalLink, icon, linkify } from './ui';
+import { $, actions, chip, empty, esc, externalLink, icon } from './ui';
 import type { Frame } from './view-spots';
 
 export function renderPlan(frame: Frame) {
@@ -212,11 +211,6 @@ actions['fold-map'] = () => {
   state.planMap = !state.planMap;
   render();
 };
-
-actions['trip-note'] = () =>
-  openSheet({
-    view: () => ({ title: '注意事項', body: `<p class="ta-note">${linkify(trip()?.note ?? '')}</p>` }),
-  });
 
 actions.unscheduled = () => {
   state.filters = { ...NO_FILTERS, scheduled: 'out' };

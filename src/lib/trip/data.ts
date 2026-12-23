@@ -10,6 +10,7 @@ let supabase: any;
 export function useClient(client: any) {
   supabase = client;
 }
+export const client = () => supabase;
 
 async function all(table: string, orderBy = 'created_at'): Promise<any[]> {
   const { data, error } = await fetchAllRows(supabase, table, { orderBy, ascending: true });
@@ -85,7 +86,7 @@ export async function loadIdentity(user: { id: string; email?: string; user_meta
 
 const NOTHING_CHANGED = '沒有任何資料被更新（可能沒有權限，或資料已被刪除）';
 
-function expect<T>(result: { data: T[] | null; error: any }, count: number): T[] {
+export function expect<T>(result: { data: T[] | null; error: any }, count: number): T[] {
   if (result.error) throw new Error(result.error.message);
   if (!result.data || result.data.length !== count) throw new Error(NOTHING_CHANGED);
   return result.data;

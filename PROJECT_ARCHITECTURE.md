@@ -281,6 +281,7 @@ if (!session) {
 - **收藏**(第 4 階段):`items.ts` 是純函式(範圍、分類、想買數量),`view-items.ts` 圖鑑,`item-sheet.ts` 詳情,`item-form.ts` 表單,`item-actions.ts` 寫入(站長的想買寫 `japan_items`,其他人寫 `wishlist_items`),`buy-list.ts` 想買清單,`explore.ts` 探索日本。收藏資料放在 `Data.shelf`,讀失敗是 `null`、只影響收藏分頁。權限用 `permissions.ts` 的 `canWish`／`canAddItem`／`canEditItem`(對應資料庫的 `can_wishlist_item` 與 `japan_items` 寫入政策)
 - **收藏的離線備存**:`trip-cache-v1` 內的收藏只留自己的 `wishlist_items`,朋友的名字與想買不存。網站沒有 Service Worker,沒網路時無法重新打開網頁
 - **刪除品項**:資料庫會連帶刪掉該品項的 `wishlist_items`(外鍵 CASCADE),Storage 的照片檔不會一起刪
+- **更多**(第 5 階段):`view-more.ts` 清單(沒內容又不能改的項目不顯示),`trip-settings.ts` 注意事項／行程設定／協作者,`trip-delete.ts` 刪除行程(「一起刪除」時先刪行程再刪景點),`data-more.ts` 讀寫,`more.ts` 純函式
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱

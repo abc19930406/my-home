@@ -117,6 +117,14 @@ export interface Wish {
   quantity?: number | null;
 }
 
+export interface Collaborator {
+  id: string;
+  trip_id: string;
+  user_email: string;
+  can_edit_wishlist?: boolean | null;
+  can_edit_itinerary?: boolean | null;
+}
+
 export interface Shelf {
   categories: Category[];
   items: Item[];

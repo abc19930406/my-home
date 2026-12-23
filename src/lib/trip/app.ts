@@ -15,8 +15,11 @@ import { openSpotFormAt } from './spot-form';
 import './spot-bulk';
 import './item-form';
 import './item-sheet';
+import './trip-delete';
+import './trip-settings';
 import './trip-switcher';
 import { renderItems } from './view-items';
+import { renderMore } from './view-more';
 import { renderPlan } from './view-plan';
 import { openStack, renderSpots, resetBar, selectOnMap, type Frame } from './view-spots';
 import { $, actions, empty, esc, icon } from './ui';
@@ -86,6 +89,10 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
       resetBar();
       frame.float.innerHTML = frame.mapui.innerHTML = '';
       renderItems(frame);
+    } else if (state.phase === 'ready' && state.tab === 'more') {
+      resetBar();
+      frame.bar.innerHTML = frame.float.innerHTML = frame.mapui.innerHTML = '';
+      renderMore(frame);
     } else if (!spots) {
       resetBar();
       frame.bar.innerHTML = frame.float.innerHTML = frame.mapui.innerHTML = '';
@@ -93,11 +100,8 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
         frame.panel.innerHTML = `<div class="ta-pad" aria-busy="true"><span class="ta-sub">讀取中…</span>${'<div class="ta-sk"></div>'.repeat(6)}</div>`;
       } else if (state.phase === 'failed') {
         frame.panel.innerHTML = empty('search-off', '讀取失敗', '請確認網路後再試一次。', '<button type="button" class="ta-main" data-a="retry">重試</button>');
-      } else if (!state.tripId) {
-        frame.panel.innerHTML = empty('map-pin-plus', '還沒有行程', state.identity.isAdmin ? '點上方的「選擇行程」新增第一趟。' : '規劃好之後會出現在這裡。');
       } else {
-        const label = TABS.find((x) => x[0] === state.tab)![1];
-        frame.panel.innerHTML = empty(TABS.find((x) => x[0] === state.tab)![2], `「${label}」製作中`, '這一頁還沒做好，請先用原本的行程頁。', '<a class="ta-ghost" href="/trip">打開原本的行程頁</a>');
+        frame.panel.innerHTML = empty('map-pin-plus', '還沒有行程', state.identity.isAdmin ? '點上方的「選擇行程」新增第一趟。' : '規劃好之後會出現在這裡。');
       }
     } else {
       renderSpots(frame);

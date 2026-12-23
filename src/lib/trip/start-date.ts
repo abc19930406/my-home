@@ -1,4 +1,4 @@
-// 出發日的小面板(只有站長)。第 5 階段的「行程設定」做好後併進去。
+// 出發日的小面板(只有站長)，行程頁上的快捷入口。「更多 → 行程設定」裡也能改。
 import { saveSchedule } from './data';
 import { openSheet, popSheet, toast } from './sheet';
 import { setStartDate, startDateOf, state, tripById } from './store';
