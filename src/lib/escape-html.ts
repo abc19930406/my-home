@@ -8,3 +8,10 @@ export function escapeHtml(value: unknown): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+// 外部連結只放行 http/https；其他(javascript:、data: 等)回傳空字串，呼叫端應略過該連結。
+// 回傳值放進 HTML 時仍須再經 escapeHtml()
+export function safeHttpUrl(value: unknown): string {
+  const url = String(value ?? '').trim();
+  return /^https?:\/\//i.test(url) ? url : '';
+}

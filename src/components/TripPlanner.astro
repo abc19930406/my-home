@@ -1,49 +1,9 @@
 ---
 export const prerender = true;
-import { supabase } from '../lib/supabase-client';
-import { fetchAllRows } from '../lib/fetch-all';
 import '../styles/travel.css';
 
-// 1. Build Time: 靜態抓取所有行程與景點資料，確保極速載入
-let initialSpots = [];
-
-try {
-  // 抓取景點列表(分頁讀完，超過 1000 筆不會漏)
-  const { data: spotsData, error: spotsError } = await fetchAllRows(supabase, 'spots');
-
-  if (!spotsError && spotsData) {
-    initialSpots = spotsData;
-  }
-
-} catch (err) {
-  console.warn('⚠️ Build Warning: 旅行地圖 Supabase 讀取失敗，使用備用資料。', err);
-}
-
-// 備用資料 (以防資料庫在 build 時無法連線)
-const fallbackSpots = [
-  {
-    id: 'fallback-spot-1',
-    trip_id: 'fallback-tokyo',
-    name: '淺草寺',
-    address: '東京都台東區淺草2-3-1',
-    note: '早上八點前去人潮較少，雷門大燈籠很壯觀！',
-    category: '景點',
-    icon: '⛩️',
-    status: 'visited',
-    rating: 'recommend',
-    lat: 35.7148,
-    lng: 139.7967,
-    images: [],
-    open_hours: '06:00 - 17:00',
-    price: '免費',
-  }
-];
-
-const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
-
-// 國家列與行程按鈕不在建置時預先渲染：順序與預設行程隨時可改，靜態版會先顯示舊的再跳掉。
-// 一律由瀏覽器讀到最新資料後才畫(規則在 src/lib/trip-order.ts)
-
+// 建置時不讀任何行程或景點資料：住宿等不公開景點依登入身份由 RLS 過濾，且順序與預設行程隨時可改，
+// 一律由瀏覽器讀到資料後才畫(規則在 src/lib/trip-order.ts)
 ---
 
   <!-- 全域背景覆蓋：確保 Layout 的深色背景被清新白底暖木色覆蓋 -->
@@ -888,7 +848,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 <!-- IIFE 客戶端互動與 Supabase 連線邏輯 -->
 <script>
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
-  import { escapeHtml } from '../lib/escape-html';
+  import { escapeHtml, safeHttpUrl } from '../lib/escape-html';
   import { extractMapsUrl, resolveUrls } from '../lib/maps-link';
   import { matchType, findNearbyDuplicate } from '../lib/spot-import';
   import { sortTrips, openingTrip, initialSelection, nextSortOrder } from '../lib/trip-order';
@@ -1003,6 +963,32 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
     });
 
     let authUIUpdateSeq = 0;
+    // 景點快取是用哪個身份讀的(null = 訪客)。不公開的景點(住宿)由 RLS 依身份過濾，身份改變必須重讀
+    let spotsIdentity: string | null = null;
+    let spotsLoadSeq = 0;
+    let spotsRequest: Promise<any> = Promise.resolve();
+    let spotsReady = false; // 首次繪製完成後，身份改變時才需要自己重畫
+
+    // 只採用最後一次發出的讀取結果；較舊的請求改為等待最新那一次
+    function loadSpots(): Promise<any> {
+      const seq = ++spotsLoadSeq;
+      spotsRequest = fetchAllRows(supabase, 'spots').then(({ data, error }) => {
+        if (seq !== spotsLoadSeq) return spotsRequest;
+        if (error) console.warn('⚠️ 景點讀取失敗：', error);
+        else spotsCache = data || [];
+      });
+      return spotsRequest;
+    }
+
+    async function reloadSpotsIfIdentityChanged(userId: string | null) {
+      if (userId === spotsIdentity) return;
+      spotsIdentity = userId;
+      await loadSpots();
+      if (!spotsReady) return;
+      if (currentMode !== 'itinerary') filterAndRenderSpots();
+      else if (currentDayId) await loadDaySpots(currentDayId);
+    }
+
     async function updateAuthUI(currentSession) {
       const currentSeq = ++authUIUpdateSeq;
 
@@ -1046,8 +1032,9 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
           document.querySelectorAll('.admin-only').forEach(el => {
             el.style.display = 'none';
           });
-          if (topAuthGuest) topAuthGuest.style.display = 'block';
-          if (topAuthUser) topAuthUser.style.display = 'none';
+          // 已登入就顯示「登出」(行程協作者不一定在白名單；未受邀的帳號由收藏頁的守門登出)
+          if (topAuthGuest) topAuthGuest.style.display = 'none';
+          if (topAuthUser) topAuthUser.style.display = 'block';
         }
 
         // 協作者權限查詢（與上方 admin/白名單朋友判斷各自獨立，任何登入者都可能是某行程的協作者）
@@ -1066,6 +1053,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         updateItineraryEditUI();
       }
       renderTripsTabList();
+      await reloadSpotsIfIdentityChanged(currentSession?.user?.id ?? null);
     }
 
     window.addEventListener('auth-state-changed', async (e) => {
@@ -1233,7 +1221,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       if (!catGroup) return;
       let html = `<button class="filter-btn ${selectedCategoryFilter === 'all' ? 'active' : ''}" data-category="all">全部</button>`;
       spotTypesCache.forEach(type => {
-        html += `<button class="filter-btn ${selectedCategoryFilter === type.id ? 'active' : ''}" data-category="${type.id}">${type.name}</button>`;
+        html += `<button class="filter-btn ${selectedCategoryFilter === type.id ? 'active' : ''}" data-category="${type.id}">${escapeHtml(type.name)}</button>`;
       });
       // 類型為空的景點(例如整批匯入時對不到類型)
       html += `<button class="filter-btn ${selectedCategoryFilter === 'none' ? 'active' : ''}" data-category="none">未分類</button>`;
@@ -1261,7 +1249,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       subGroup.style.display = 'flex';
       let html = `<button class="filter-btn ${selectedSubcategoryFilter === 'all' ? 'active' : ''}" data-subcategory="all" style="font-size: 0.85em; padding: 4px 12px; border-radius: 14px;">全部</button>`;
       subtypes.forEach(st => {
-        html += `<button class="filter-btn ${selectedSubcategoryFilter === st.id ? 'active' : ''}" data-subcategory="${st.id}" style="font-size: 0.85em; padding: 4px 12px; border-radius: 14px;">${st.emoji} ${st.name}</button>`;
+        html += `<button class="filter-btn ${selectedSubcategoryFilter === st.id ? 'active' : ''}" data-subcategory="${st.id}" style="font-size: 0.85em; padding: 4px 12px; border-radius: 14px;">${escapeHtml(st.emoji)} ${escapeHtml(st.name)}</button>`;
       });
       subGroup.innerHTML = html;
     };
@@ -1273,7 +1261,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       const val = select.value;
       let html = '';
       spotTypesCache.forEach(type => {
-        html += `<option value="${type.id}">${type.emoji} ${type.name}</option>`;
+        html += `<option value="${type.id}">${escapeHtml(type.emoji)} ${escapeHtml(type.name)}</option>`;
       });
       html += '<option value="">未分類</option>';
       select.innerHTML = html;
@@ -1302,7 +1290,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         const currentVal = subSelect.value;
         let html = '<option value="">-- 不指定子類型 --</option>';
         subtypes.forEach(st => {
-          html += `<option value="${st.id}">${st.emoji} ${st.name}</option>`;
+          html += `<option value="${st.id}">${escapeHtml(st.emoji)} ${escapeHtml(st.name)}</option>`;
         });
         subSelect.innerHTML = html;
         if (currentVal && subtypes.some(st => st.id === currentVal)) {
@@ -1488,7 +1476,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
                     
                     const item = document.createElement('div');
                     item.className = 'search-result-item';
-                    item.innerHTML = `<div class="search-result-name">${text}</div>`;
+                    item.innerHTML = `<div class="search-result-name">${escapeHtml(text)}</div>`;
                     
                     item.addEventListener('click', async () => {
                       dropdown.style.display = 'none';
@@ -1535,22 +1523,22 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
                         const iw = new window.google.maps.InfoWindow({
                           content: `
                             <div style="font-family:serif;padding:8px;min-width:180px;">
-                              <div style="font-weight: bold; margin-bottom: 4px;">${place.displayName}</div>
-                              <div style="font-size: 12px; color: #666; margin-bottom: 10px;">${place.formattedAddress}</div>
+                              <div style="font-weight: bold; margin-bottom: 4px;">${escapeHtml(place.displayName)}</div>
+                              <div style="font-size: 12px; color: #666; margin-bottom: 10px;">${escapeHtml(place.formattedAddress)}</div>
                               <div style="display:flex;gap:8px;">
                                 <button onclick="window.addSpotFromSearch(
-                                  '${String(place.displayName).replace(/'/g, "\\'")}',
-                                  '${String(place.formattedAddress).replace(/'/g, "\\'")}',
+                                  ${escapeHtml(JSON.stringify(String(place.displayName)))},
+                                  ${escapeHtml(JSON.stringify(String(place.formattedAddress)))},
                                   ${lat},
                                   ${lng},
-                                  '${placeId}'
+                                  ${escapeHtml(JSON.stringify(String(placeId)))}
                                 )" style="
                                   background:#8B7355;color:white;border:none;
                                   padding:6px 14px;border-radius:16px;
                                   font-size:12px;cursor:pointer;
                                   flex: 1;
                                 ">＋ 加入行程</button>
-                                <a href="${mapsUrl}" target="_blank" style="
+                                <a href="${escapeHtml(mapsUrl)}" target="_blank" style="
                                   background:white;color:#8B7355;border:1px solid #8B7355;
                                   padding:5px 14px;border-radius:16px;
                                   font-size:12px;cursor:pointer;text-decoration:none;
@@ -1654,22 +1642,22 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
                   const iw = new window.google.maps.InfoWindow({
                     content: `
                       <div style="font-family:serif;padding:8px;min-width:180px;">
-                        <div style="font-weight: bold; margin-bottom: 4px;">${place.displayName}</div>
-                        <div style="font-size: 12px; color: #666; margin-bottom: 10px;">${place.formattedAddress}</div>
+                        <div style="font-weight: bold; margin-bottom: 4px;">${escapeHtml(place.displayName)}</div>
+                        <div style="font-size: 12px; color: #666; margin-bottom: 10px;">${escapeHtml(place.formattedAddress)}</div>
                         <div style="display:flex;gap:8px;">
                           <button onclick="window.addSpotFromSearch(
-                            '${String(place.displayName).replace(/'/g, "\\'")}',
-                            '${String(place.formattedAddress).replace(/'/g, "\\'")}',
+                            ${escapeHtml(JSON.stringify(String(place.displayName)))},
+                            ${escapeHtml(JSON.stringify(String(place.formattedAddress)))},
                             ${lat},
                             ${lng},
-                            '${placeId}'
+                            ${escapeHtml(JSON.stringify(String(placeId)))}
                           )" style="
                             background:#8B7355;color:white;border:none;
                             padding:6px 14px;border-radius:16px;
                             font-size:12px;cursor:pointer;
                             flex: 1;
                           ">＋ 加入行程</button>
-                          <a href="${mapsUrl}" target="_blank" style="
+                          <a href="${escapeHtml(mapsUrl)}" target="_blank" style="
                             background:white;color:#8B7355;border:1px solid #8B7355;
                             padding:5px 14px;border-radius:16px;
                             font-size:12px;cursor:pointer;text-decoration:none;
@@ -1775,12 +1763,12 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       let ratingDot = '';
       if (spot.status === 'visited' && spot.rating) {
         markerContent.classList.add(`rating-card-${spot.rating}`);
-        ratingDot = `<span class="marker-rating-dot rating-dot-${spot.rating}"></span>`;
+        ratingDot = `<span class="marker-rating-dot rating-dot-${escapeHtml(spot.rating)}"></span>`;
       }
 
       markerContent.innerHTML = `
         <div class="marker-circle">
-          <span class="marker-emoji">${emoji}</span>
+          <span class="marker-emoji">${escapeHtml(emoji)}</span>
         </div>
         ${ratingDot}
       `;
@@ -1831,10 +1819,10 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 ">
   <!-- 標題列 -->
   <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
-    <span style="font-size:20px;">${emoji}</span>
+    <span style="font-size:20px;">${escapeHtml(emoji)}</span>
     <div>
       <div style="font-weight:700; font-size:15px; color:#3a2e24;">${escapeHtml(spot.name)}</div>
-      ${subtypeLabel ? `<span style="font-size:11px; background:#f0ebe3; color:#8B7355; padding:2px 8px; border-radius:20px; display:inline-block; margin-top:4px;">${subtypeLabel}</span>` : ''}
+      ${subtypeLabel ? `<span style="font-size:11px; background:#f0ebe3; color:#8B7355; padding:2px 8px; border-radius:20px; display:inline-block; margin-top:4px;">${escapeHtml(subtypeLabel)}</span>` : ''}
     </div>
   </div>
   
@@ -1861,7 +1849,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
   
   <!-- 按鈕列 -->
   <div style="display:flex; gap:8px; margin-top:12px; border-top:1px solid #e8ddd0; padding-top:12px;">
-    <a href="${mapsUrl}" target="_blank" style="
+    <a href="${escapeHtml(mapsUrl)}" target="_blank" style="
       flex:1; text-align:center; padding:7px;
       background:#f0ebe3; color:#8B7355;
       border-radius:8px; font-size:12px;
@@ -1941,7 +1929,8 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         openInfoWindow = null;
       }
 
-      if (!googleMap) return;
+      // 行程模式的地圖只放當天的站；換行程或編輯後重繪清單時不可把整趟景點疊上去
+      if (!googleMap || currentMode === 'itinerary') return;
 
       // 2. 建立新 Markers
       filteredSpots.forEach(spot => {
@@ -2037,7 +2026,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
             maybe: '有空可去',
             not_recommend: '不推'
           };
-          ratingBadge = `<span class="badge-rating ${spot.rating}">${ratingLabels[spot.rating] || ''}</span>`;
+          ratingBadge = `<span class="badge-rating ${escapeHtml(spot.rating)}">${ratingLabels[spot.rating] || ''}</span>`;
         }
 
         // 開放時間與價格
@@ -2054,7 +2043,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         if (spot.images && spot.images.length > 0) {
           imagesRow = `<div class="spot-images-row">`;
           spot.images.forEach(imgUrl => {
-            imagesRow += `<img src="${imgUrl}" alt="${escapeHtml(spot.name)}" class="spot-image-thumb" />`;
+            imagesRow += `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(spot.name)}" class="spot-image-thumb" />`;
           });
           imagesRow += `</div>`;
         }
@@ -2077,19 +2066,19 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         if (spot.spot_subtype_id) {
           const subtype = spotSubtypesCache.find(st => st.id === spot.spot_subtype_id);
           if (subtype) {
-            subtypeBadge = `<span class="badge-status" style="background-color: var(--travel-bg); color: var(--travel-text-muted); border: 1px solid var(--travel-border); margin-left: 6px;">${subtype.emoji} ${subtype.name}</span>`;
+            subtypeBadge = `<span class="badge-status" style="background-color: var(--travel-bg); color: var(--travel-text-muted); border: 1px solid var(--travel-border); margin-left: 6px;">${escapeHtml(subtype.emoji)} ${escapeHtml(subtype.name)}</span>`;
           }
         }
 
         html += `
-          <div class="spot-card ${spot.status}" data-spot-id="${spot.id}">
+          <div class="spot-card ${escapeHtml(spot.status)}" data-spot-id="${spot.id}">
             <div class="spot-card-icon">
-              ${getSpotIcon(spot)}
+              ${escapeHtml(getSpotIcon(spot))}
             </div>
             <div class="spot-card-main">
               <div class="spot-title-row">
                 <h4 class="spot-name">${escapeHtml(spot.name)}</h4>
-                <span class="badge-status ${spot.status}">${statusText}</span>
+                <span class="badge-status ${escapeHtml(spot.status)}">${statusText}</span>
                 ${subtypeBadge}
                 ${ratingBadge}
               </div>
@@ -2160,7 +2149,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 
       listEl.innerHTML = tripsInCountry.map(t => `
         <button class="trip-tab ${String(t.id) === String(currentTripId) ? 'active' : ''}" data-trip-id="${t.id}" data-trip-name="${escapeHtml(t.name)}" data-trip-desc="${escapeHtml(t.description || '')}">
-          <span>${t.emoji}</span> ${escapeHtml(t.name)}${isAdminUser && t.is_default ? ' <span class="trip-default-star" title="預設行程">★</span>' : ''}
+          <span>${escapeHtml(t.emoji)}</span> ${escapeHtml(t.name)}${isAdminUser && t.is_default ? ' <span class="trip-default-star" title="預設行程">★</span>' : ''}
         </button>
       `).join('');
     }
@@ -2172,7 +2161,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 
       listEl.innerHTML = countriesCache.map(c => `
         <button class="trip-country-tab ${String(c.id) === String(selectedCountryId) ? 'active' : ''}" data-country-id="${c.id}">
-          <span>${c.emoji || '🌍'}</span> ${c.name}
+          <span>${escapeHtml(c.emoji || '🌍')}</span> ${escapeHtml(c.name)}
         </button>
       `).join('');
     }
@@ -2215,7 +2204,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       const select = document.getElementById('trip-country');
       if (!select) return;
       select.innerHTML = countriesCache.map(c =>
-        `<option value="${c.id}" ${String(c.id) === String(selectedId) ? 'selected' : ''}>${c.emoji ? c.emoji + ' ' : ''}${c.name}</option>`
+        `<option value="${c.id}" ${String(c.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml((c.emoji ? c.emoji + ' ' : '') + c.name)}</option>`
       ).join('');
     }
 
@@ -2283,11 +2272,10 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       renderTripsTabList();
 
       // 再讀景點等其餘資料
-      const { data: spots } = await fetchAllRows(supabase, 'spots');
+      await loadSpots();
       const { data: spotTypes } = await supabase.from('spot_types').select('*').order('created_at', { ascending: true });
       const { data: spotSubtypes } = await supabase.from('spot_subtypes').select('*').order('created_at', { ascending: true });
 
-      spotsCache = spots || [];
       spotTypesCache = spotTypes || [];
       spotSubtypesCache = spotSubtypes || [];
 
@@ -2308,6 +2296,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       // 4. 偵測管理員登入狀態 (移至頂部)
 
       // 5. 初次繪製
+      spotsReady = true;
       if (currentTripId) {
         selectTrip(currentTripId);
       } else {
@@ -2321,7 +2310,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
     let currentMode = 'map'; // 'map' or 'itinerary'
     let tripDaysCache = [];
     let daySpotsCache = [];
-    let currentDayId = null;
+    let currentDayId: any = null;
     let itineraryMarkers = [];
     let itineraryPolyline = null;
 
@@ -2551,11 +2540,12 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 
       couponsGrid.innerHTML = couponsCache.map(c => {
         const imageHtml = c.image_url
-          ? `<img src="${c.image_url}" alt="${c.title}" class="coupon-card-image" loading="lazy" />`
+          ? `<img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.title)}" class="coupon-card-image" loading="lazy" />`
           : `<div class="coupon-card-image-placeholder"><i class="ti ti-ticket"></i></div>`;
-        const descHtml = c.description ? `<p class="coupon-card-desc">${c.description}</p>` : '';
-        const linkHtml = c.link_url
-          ? `<a href="${c.link_url}" target="_blank" rel="noopener noreferrer" class="coupon-card-link">前往查看 <i class="ti ti-external-link"></i></a>`
+        const descHtml = c.description ? `<p class="coupon-card-desc">${escapeHtml(c.description)}</p>` : '';
+        const linkUrl = safeHttpUrl(c.link_url);
+        const linkHtml = linkUrl
+          ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="coupon-card-link">前往查看 <i class="ti ti-external-link"></i></a>`
           : '';
         return `
           <div class="coupon-card" data-id="${c.id}">
@@ -2565,7 +2555,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
             </div>
             ${imageHtml}
             <div class="coupon-card-body">
-              <h4 class="coupon-card-title">${c.title}</h4>
+              <h4 class="coupon-card-title">${escapeHtml(c.title)}</h4>
               ${descHtml}
               ${linkHtml}
             </div>
@@ -2599,7 +2589,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       }
       preview.innerHTML = `
         <div class="upload-preview-item">
-          <img src="${url}" alt="preview" />
+          <img src="${escapeHtml(url)}" alt="preview" />
           <button type="button" class="btn-remove-preview" id="btn-coupon-remove-image">&times;</button>
         </div>
       `;
@@ -2712,15 +2702,15 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 
       container.innerHTML = Object.keys(grouped).map(category => `
         <div class="subway-category-group">
-          <h4 class="subway-category-title">${category}</h4>
+          <h4 class="subway-category-title">${escapeHtml(category)}</h4>
           <div class="subway-images-row">
             ${grouped[category].map(m => `
               <div class="subway-map-thumb-wrap">
                 <div class="subway-map-admin-actions admin-only" style="display: ${isAdminUser ? 'flex' : 'none'};">
                   <button type="button" class="btn-subway-map-delete" data-id="${m.id}" title="刪除"><i class="ti ti-trash"></i></button>
                 </div>
-                <img src="${m.image_url}" alt="${m.title}" class="subway-map-thumb" data-src="${m.image_url}" title="${m.title}" loading="lazy" />
-                ${m.external_url ? `<a href="${m.external_url}" target="_blank" rel="noopener noreferrer" class="subway-map-link" title="開啟原始連結"><i class="ti ti-external-link"></i></a>` : ''}
+                <img src="${escapeHtml(m.image_url)}" alt="${escapeHtml(m.title)}" class="subway-map-thumb" data-src="${escapeHtml(m.image_url)}" title="${escapeHtml(m.title)}" loading="lazy" />
+                ${safeHttpUrl(m.external_url) ? `<a href="${escapeHtml(safeHttpUrl(m.external_url))}" target="_blank" rel="noopener noreferrer" class="subway-map-link" title="開啟原始連結"><i class="ti ti-external-link"></i></a>` : ''}
               </div>
             `).join('')}
           </div>
@@ -2773,7 +2763,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       const datalist = document.getElementById('subway-category-datalist');
       if (!datalist) return;
       const categories = [...new Set(subwayMapsCache.map(m => m.category))].sort();
-      datalist.innerHTML = categories.map(cat => `<option value="${cat}"></option>`).join('');
+      datalist.innerHTML = categories.map(cat => `<option value="${escapeHtml(cat)}"></option>`).join('');
     }
 
     function openSubwayCategoriesModal() {
@@ -2801,8 +2791,8 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       } else {
         list.innerHTML = categories.map(cat => `
           <label class="subway-category-row">
-            <input type="checkbox" class="subway-category-checkbox" data-category="${cat}" ${activeCategories.has(cat) ? 'checked' : ''} />
-            <span class="subway-category-row-name">${cat}</span>
+            <input type="checkbox" class="subway-category-checkbox" data-category="${escapeHtml(cat)}" ${activeCategories.has(cat) ? 'checked' : ''} />
+            <span class="subway-category-row-name">${escapeHtml(cat)}</span>
             <span class="subway-category-row-count">${categoryCounts[cat]} 張</span>
           </label>
         `).join('');
@@ -2836,7 +2826,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       }
       preview.innerHTML = `
         <div class="upload-preview-item">
-          <img src="${url}" alt="preview" />
+          <img src="${escapeHtml(url)}" alt="preview" />
           <button type="button" class="btn-remove-preview" id="btn-subway-upload-remove-image">&times;</button>
         </div>
       `;
@@ -2912,7 +2902,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       } else {
         dropdownEl.innerHTML = matches.map(s => `
           <div class="search-result-item" data-id="${s.id}">
-            <div class="search-result-name">${s.name}</div>
+            <div class="search-result-name">${escapeHtml(s.name)}</div>
           </div>
         `).join('');
         dropdownEl.querySelectorAll('.search-result-item[data-id]').forEach(item => {
@@ -2963,7 +2953,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       list.innerHTML = transportRoutesCache.map(r => {
         const metaParts = [];
         if (r.duration_minutes) metaParts.push(`⏱ ${r.duration_minutes} 分`);
-        if (r.cost) metaParts.push(`💰 ${r.cost}`);
+        if (r.cost) metaParts.push(`💰 ${escapeHtml(r.cost)}`);
         const hasDetails = r.note || r.timetable_url || r.subway_map_category;
 
         return `
@@ -2971,7 +2961,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
             <div class="transport-route-main">
               <div class="transport-route-icon"><i class="ti ${getTransportModeIcon(r.mode)}"></i></div>
               <div class="transport-route-info">
-                <div class="transport-route-mode">${r.mode}</div>
+                <div class="transport-route-mode">${escapeHtml(r.mode)}</div>
                 ${metaParts.length ? `<div class="transport-route-meta">${metaParts.join('　')}</div>` : ''}
               </div>
               ${canEdit ? `
@@ -2983,11 +2973,11 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
             </div>
             ${hasDetails ? `
               <div class="transport-route-details">
-                ${r.note ? `<p class="transport-route-note">${r.note}</p>` : ''}
+                ${r.note ? `<p class="transport-route-note">${escapeHtml(r.note)}</p>` : ''}
                 ${(r.timetable_url || r.subway_map_category) ? `
                   <div class="transport-route-links">
-                    ${r.timetable_url ? `<a href="${r.timetable_url}" target="_blank" rel="noopener noreferrer" class="transport-route-link"><i class="ti ti-clock"></i> 時刻表</a>` : ''}
-                    ${r.subway_map_category ? `<button type="button" class="transport-route-subway-link" data-category="${r.subway_map_category}"><i class="ti ti-map-2"></i> ${r.subway_map_category} 地鐵圖</button>` : ''}
+                    ${safeHttpUrl(r.timetable_url) ? `<a href="${escapeHtml(safeHttpUrl(r.timetable_url))}" target="_blank" rel="noopener noreferrer" class="transport-route-link"><i class="ti ti-clock"></i> 時刻表</a>` : ''}
+                    ${r.subway_map_category ? `<button type="button" class="transport-route-subway-link" data-category="${escapeHtml(r.subway_map_category)}"><i class="ti ti-map-2"></i> ${escapeHtml(r.subway_map_category)} 地鐵圖</button>` : ''}
                   </div>
                 ` : ''}
               </div>
@@ -3361,7 +3351,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         html += `
           <div class="itinerary-spot-item" data-id="${ds.id}" style="cursor: pointer;">
             <div class="spot-order-badge">${index + 1}</div>
-            <div class="spot-emoji">${typeInfo.emoji}</div>
+            <div class="spot-emoji">${escapeHtml(typeInfo.emoji)}</div>
             <div class="spot-info">
               <div class="spot-name">${escapeHtml(spot.name)}</div>
               <div class="spot-note">${escapeHtml(spot.address || '')}</div>
@@ -3412,7 +3402,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         <div class="itinerary-transport-block" data-origin="${originId}" data-dest="${destId}">
           <button type="button" class="itinerary-transport-summary" data-key="${key}">
             <i class="ti ${getTransportModeIcon(first.mode)}"></i>
-            <span class="itinerary-transport-summary-text">${first.mode}${metaParts.length ? ' · ' + metaParts.join(' · ') : ''}</span>
+            <span class="itinerary-transport-summary-text">${escapeHtml(first.mode)}${metaParts.length ? ' · ' + metaParts.join(' · ') : ''}</span>
             ${moreCount > 0 ? `<span class="itinerary-transport-more">+${moreCount}</span>` : ''}
             <i class="ti ti-chevron-down itinerary-transport-chevron"></i>
           </button>
@@ -3431,14 +3421,14 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
     function renderInlineTransportRouteRow(r, canEdit) {
       const metaParts = [];
       if (r.duration_minutes) metaParts.push(`⏱ ${r.duration_minutes} 分`);
-      if (r.cost) metaParts.push(`💰 ${r.cost}`);
+      if (r.cost) metaParts.push(`💰 ${escapeHtml(r.cost)}`);
       const hasLinks = r.timetable_url || r.subway_map_category;
 
       return `
         <div class="itinerary-transport-route-row" data-id="${r.id}">
           <div class="itinerary-transport-route-main">
             <i class="ti ${getTransportModeIcon(r.mode)}"></i>
-            <span class="itinerary-transport-route-mode">${r.mode}</span>
+            <span class="itinerary-transport-route-mode">${escapeHtml(r.mode)}</span>
             ${metaParts.length ? `<span class="itinerary-transport-route-meta">${metaParts.join('　')}</span>` : ''}
             ${canEdit ? `
               <span class="itinerary-transport-route-actions">
@@ -3447,11 +3437,11 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
               </span>
             ` : ''}
           </div>
-          ${r.note ? `<p class="itinerary-transport-route-note">${r.note}</p>` : ''}
+          ${r.note ? `<p class="itinerary-transport-route-note">${escapeHtml(r.note)}</p>` : ''}
           ${hasLinks ? `
             <div class="itinerary-transport-route-links">
-              ${r.timetable_url ? `<a href="${r.timetable_url}" target="_blank" rel="noopener noreferrer"><i class="ti ti-clock"></i> 時刻表</a>` : ''}
-              ${r.subway_map_category ? `<button type="button" class="itinerary-transport-subway-link" data-category="${r.subway_map_category}"><i class="ti ti-map-2"></i> ${r.subway_map_category}</button>` : ''}
+              ${safeHttpUrl(r.timetable_url) ? `<a href="${escapeHtml(safeHttpUrl(r.timetable_url))}" target="_blank" rel="noopener noreferrer"><i class="ti ti-clock"></i> 時刻表</a>` : ''}
+              ${r.subway_map_category ? `<button type="button" class="itinerary-transport-subway-link" data-category="${escapeHtml(r.subway_map_category)}"><i class="ti ti-map-2"></i> ${escapeHtml(r.subway_map_category)}</button>` : ''}
             </div>
           ` : ''}
         </div>
@@ -3500,7 +3490,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
 
           html += `
             <div class="wishlist-item ${isAdded ? 'disabled' : ''}" data-spot-id="${spot.id}" data-search-text="${searchText}">
-              <div class="spot-emoji">${typeInfo.emoji}</div>
+              <div class="spot-emoji">${escapeHtml(typeInfo.emoji)}</div>
               <div class="spot-info">
                 <div class="spot-name">${escapeHtml(spot.name)}</div>
                 <div class="spot-note" style="color: ${spot.status==='visited'?'var(--travel-primary)':'#f5a623'};">
@@ -3566,7 +3556,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spot.name)}&query_place_id=${spot.place_id}`
         : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spot.name + ' ' + (spot.address || ''))}`;
         
-      titleEl.innerHTML = `<span style="margin-right: 8px;">${typeInfo.emoji}</span>${escapeHtml(spot.name)}`;
+      titleEl.innerHTML = `<span style="margin-right: 8px;">${escapeHtml(typeInfo.emoji)}</span>${escapeHtml(spot.name)}`;
 
       let html = '';
       if (subtypeLabel) {
@@ -3579,7 +3569,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
       
       html += `
         <div style="margin-top: 20px; border-top: 1px solid var(--travel-border); padding-top: 16px;">
-          <a href="${mapsUrl}" target="_blank" style="display:block; text-align:center; padding:10px; background:var(--travel-primary); color:white; border-radius:8px; text-decoration:none; font-weight:600; letter-spacing:0.05em;">🗺 Google Maps</a>
+          <a href="${escapeHtml(mapsUrl)}" target="_blank" style="display:block; text-align:center; padding:10px; background:var(--travel-primary); color:white; border-radius:8px; text-decoration:none; font-weight:600; letter-spacing:0.05em;">🗺 Google Maps</a>
         </div>
       `;
       
@@ -4474,7 +4464,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         uploadedImagesCache.forEach((url, idx) => {
           html += `
             <div class="upload-preview-item">
-              <img src="${url}" alt="preview" />
+              <img src="${escapeHtml(url)}" alt="preview" />
               <button type="button" class="btn-remove-preview" data-idx="${idx}">&times;</button>
             </div>
           `;
@@ -4725,8 +4715,8 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
             subtypesHtml += `
               <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; margin-top: 6px; background: #fafafa; border-radius: 6px; border: 1px solid #eee;">
                 <div style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem;">
-                  <span>${st.emoji}</span>
-                  <span>${st.name}</span>
+                  <span>${escapeHtml(st.emoji)}</span>
+                  <span>${escapeHtml(st.name)}</span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75rem; cursor: pointer; color: #666; margin: 0;">
@@ -4757,8 +4747,8 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
               <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px; background: white; border-radius: 8px; border: 1px solid var(--travel-border);">
                 <div style="display: flex; align-items: center; gap: 12px; cursor: pointer; flex: 1;" class="btn-toggle-subtypes" data-type-id="${type.id}">
                   <span class="toggle-icon" style="font-size: 0.8rem; color: #999; display: inline-block; width: 16px;">${isOpen ? '▼' : '▶'}</span>
-                  <span style="font-size: 1.5rem;">${type.emoji}</span>
-                  <span style="font-weight: 500;">${type.name}</span>
+                  <span style="font-size: 1.5rem;">${escapeHtml(type.emoji)}</span>
+                  <span style="font-weight: 500;">${escapeHtml(type.name)}</span>
                   ${type.is_chain_store ? '<span style="font-size: 0.75rem; color: #888; border: 1px solid #ddd; padding: 0 4px; border-radius: 4px; margin-left: 6px;">連鎖</span>' : ''}
                 </div>
                 <button class="btn-spot-icon delete btn-delete-type" data-id="${type.id}" title="刪除主類型" style="width: 32px; height: 32px; background: #fff5f5; color: #e03131; border: none; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;">
@@ -5112,7 +5102,7 @@ const spots = initialSpots.length > 0 ? initialSpots : fallbackSpots;
         collaboratorsListEl.innerHTML = list.map(c => `
           <div class="collaborator-row" data-id="${c.id}" style="display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--travel-border); border-radius: 8px;">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-              <strong style="font-size: 0.9rem; word-break: break-all;">${c.user_email}</strong>
+              <strong style="font-size: 0.9rem; word-break: break-all;">${escapeHtml(c.user_email)}</strong>
               <button type="button" class="btn-collaborator-remove" data-id="${c.id}" style="background: none; border: none; color: #c0392b; cursor: pointer; font-size: 0.95rem; flex-shrink: 0;" title="移除協作者"><i class="ti ti-trash"></i></button>
             </div>
             <div style="display: flex; gap: 16px; flex-wrap: wrap;">

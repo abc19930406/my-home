@@ -446,6 +446,7 @@ const items = initialItems;
 <script>
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
   import { sortTrips } from '../lib/trip-order';
+  import { escapeHtml, safeHttpUrl } from '../lib/escape-html';
 
   const adminEmail = import.meta.env.PUBLIC_ADMIN_EMAIL || '';
 
@@ -625,28 +626,22 @@ const items = initialItems;
         const { data: users } = await supabase.from('allowed_users').select('*');
         allowedUsersCache = users || [];
       } else {
-        const { data: allowedUser, error: allowedError } = await supabase
+        const { data: allowedUser } = await supabase
           .from('allowed_users')
           .select('id')
           .ilike('email', currentUser.email)
           .single();
+        isAllowedUser = !!allowedUser;
 
-        if (allowedUser) {
-          isAllowedUser = true;
-          // 協作者權限查詢：與白名單機制各自獨立，行程收藏品的願望清單依此判斷
-          await loadCollaboratorPermissions(currentUser.email);
-          await loadMyCountryCollaborations(currentUser.email);
-        } else {
-          // 即使不在願望清單白名單，只要是任一國家的協作者也放行——country_collaborators
-          // 是獨立授權機制，不依附 allowed_users 白名單(MC-5a 的 can_wishlist_item() 已允許
-          // 國家協作者標願望，前端頁面守門也要跟著放行，否則會在能寫入前就先被踢出)
-          await loadMyCountryCollaborations(currentUser.email);
-          if (myAuthorizedCountryIds.size === 0) {
-            alert('此功能僅限受邀用戶使用。');
-            await supabase.auth.signOut();
-            window.location.reload();
-            return;
-          }
+        // 行程協作、國家協作與白名單是三套獨立授權，不論是否在白名單都要讀取；符合任一項即放行
+        await loadCollaboratorPermissions(currentUser.email);
+        await loadMyCountryCollaborations(currentUser.email);
+        const isCollaborator = Object.keys(collaboratorTripPermissions).length > 0 || myAuthorizedCountryIds.size > 0;
+        if (!isAllowedUser && !isCollaborator) {
+          alert('此功能僅限受邀用戶使用。');
+          await supabase.auth.signOut();
+          window.location.reload();
+          return;
         }
       }
     }
@@ -740,7 +735,7 @@ const items = initialItems;
     if (!container) return;
     container.innerHTML = countriesCache.map(c => `
       <button class="country-tab ${String(c.id) === String(selectedCountryId) ? 'active' : ''}" data-country-id="${c.id}">
-        <span>${c.emoji || '🌍'}</span> ${c.name}
+        <span>${escapeHtml(c.emoji || '🌍')}</span> ${escapeHtml(c.name)}
       </button>
     `).join('');
 
@@ -811,7 +806,7 @@ const items = initialItems;
 
     let html = `<button class="tag-btn ${activeId === 'all' ? 'active' : ''}" data-cat-id="all">全部</button>`;
     mainCats.forEach(cat => {
-      html += `<button class="tag-btn ${String(cat.id) === String(activeId) ? 'active' : ''}" data-cat-id="${cat.id}">${cat.name}</button>`;
+      html += `<button class="tag-btn ${String(cat.id) === String(activeId) ? 'active' : ''}" data-cat-id="${cat.id}">${escapeHtml(cat.name)}</button>`;
     });
     
     // 願望清單功能 (個人化)
@@ -828,7 +823,7 @@ const items = initialItems;
       uniqueEmails.forEach(email => {
         const wItem = allWishlistItems.find(w => w.user_email === email);
         const name = wItem?.user_name || email;
-        friendOpts += `<option value="${email}" ${currentFriendFilter === email ? 'selected' : ''}>${name}</option>`;
+        friendOpts += `<option value="${escapeHtml(email)}" ${currentFriendFilter === email ? 'selected' : ''}>${escapeHtml(name)}</option>`;
       });
       html += `<div class="friend-filter-container"><select class="friend-select" id="friend-filter-select">${friendOpts}</select></div>`;
     }
@@ -839,7 +834,7 @@ const items = initialItems;
     let tripFilterOpts = `<option value="all" ${selectedTripFilterId === 'all' ? 'selected' : ''}>全部</option>`;
     tripFilterOpts += `<option value="general" ${selectedTripFilterId === 'general' ? 'selected' : ''}>一般收藏</option>`;
     tripsInCountry.forEach(trip => {
-      tripFilterOpts += `<option value="${trip.id}" ${selectedTripFilterId === String(trip.id) ? 'selected' : ''}>${trip.name}</option>`;
+      tripFilterOpts += `<option value="${trip.id}" ${selectedTripFilterId === String(trip.id) ? 'selected' : ''}>${escapeHtml(trip.name)}</option>`;
     });
     html += `<div class="trip-scope-filter-container"><select class="trip-scope-select" id="trip-scope-filter-select">${tripFilterOpts}</select></div>`;
 
@@ -912,7 +907,7 @@ const items = initialItems;
     subContainer.style.display = 'flex';
     let html = `<button class="tag-btn sub-tag-btn ${currentSubFilter === 'all' ? 'active' : ''}" data-sub-id="all">全部</button>`;
     subs.forEach(sub => {
-      html += `<button class="tag-btn sub-tag-btn ${String(sub.id) === String(currentSubFilter) ? 'active' : ''}" data-sub-id="${sub.id}">${sub.name}</button>`;
+      html += `<button class="tag-btn sub-tag-btn ${String(sub.id) === String(currentSubFilter) ? 'active' : ''}" data-sub-id="${sub.id}">${escapeHtml(sub.name)}</button>`;
     });
     subContainer.innerHTML = html;
 
@@ -1135,9 +1130,9 @@ const items = initialItems;
       const cat = categoriesCache.find(c => String(c.id) === String(item.category_id));
       const catName = cat ? cat.name : '未分類';
       const trip = item.trip_id ? tripsCache.find(t => String(t.id) === String(item.trip_id)) : null;
-      const tripBadgeHtml = trip ? `<span class="card-trip-badge">${trip.name}</span>` : '';
+      const tripBadgeHtml = trip ? `<span class="card-trip-badge">${escapeHtml(trip.name)}</span>` : '';
       const imgTag = item.image_url
-        ? `<img src="${item.image_url}" alt="${item.name}" class="item-image" loading="lazy" />` 
+        ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" class="item-image" loading="lazy" />` 
         : `
           <div class="card-img-placeholder">
             <i class="ti ti-photo-off"></i>
@@ -1150,7 +1145,7 @@ const items = initialItems;
       const noteExpanded = expandedNoteIds.has(String(item.id));
       const noteTag = item.note
         ? `<div class="card-note-wrap">
-            <p class="card-note ${noteExpanded ? '' : 'note-clamped'}">${item.note}</p>
+            <p class="card-note ${noteExpanded ? '' : 'note-clamped'}">${escapeHtml(item.note)}</p>
             <button type="button" class="note-toggle" style="display: none;">${noteExpanded ? '收合' : '⋯展開'}</button>
           </div>`
         : '';
@@ -1217,9 +1212,9 @@ const items = initialItems;
           class="japan-card"
           data-id="${item.id}"
           data-category-id="${item.category_id}"
-          data-name="${item.name}"
-          data-note="${item.note || ''}"
-          data-image-url="${item.image_url || ''}"
+          data-name="${escapeHtml(item.name)}"
+          data-note="${escapeHtml(item.note || '')}"
+          data-image-url="${escapeHtml(item.image_url || '')}"
         >
           ${adminCheckboxHtml}
           ${userCheckboxHtml}
@@ -1236,9 +1231,9 @@ const items = initialItems;
           </div>
           <div class="card-info">
             <div class="card-title-row">
-              <h4 class="card-title">${item.name}</h4>
+              <h4 class="card-title">${escapeHtml(item.name)}</h4>
               <div class="card-tags-group">
-                <span class="card-tag">${catName}</span>
+                <span class="card-tag">${escapeHtml(catName)}</span>
                 ${tripBadgeHtml}
               </div>
             </div>
@@ -1268,7 +1263,7 @@ const items = initialItems;
       subs.forEach(sub => {
         subTags += `
           <span class="sub-manage-tag">
-            ${sub.name}
+            ${escapeHtml(sub.name)}
             <button class="btn-remove-sub" data-sub-id="${sub.id}">&times;</button>
           </span>
         `;
@@ -1277,7 +1272,7 @@ const items = initialItems;
       html += `
         <div class="category-row" data-main-id="${main.id}">
           <div class="main-cat-title">
-            <span>${main.name}</span>
+            <span>${escapeHtml(main.name)}</span>
             <button class="btn-delete-main" data-main-id="${main.id}" title="刪除此主分類及其子分類">
               <i class="ti ti-trash"></i>
             </button>
@@ -1405,7 +1400,7 @@ const items = initialItems;
 
     let html = '<option value="">請選擇主分類</option>';
     mainCats.forEach(cat => {
-      html += `<option value="${cat.id}">${cat.name}</option>`;
+      html += `<option value="${cat.id}">${escapeHtml(cat.name)}</option>`;
     });
     mainCatSelect.innerHTML = html;
   }
@@ -1416,7 +1411,7 @@ const items = initialItems;
     const scopedTrips = tripsCache.filter(trip => String(trip.country_id) === String(countryId));
     let html = '<option value="">一般收藏</option>';
     scopedTrips.forEach(trip => {
-      html += `<option value="${trip.id}">${trip.name}</option>`;
+      html += `<option value="${trip.id}">${escapeHtml(trip.name)}</option>`;
     });
     tripSelect.innerHTML = html;
   }
@@ -1434,7 +1429,7 @@ const items = initialItems;
       if (current) options = [...options, current];
     }
     countrySelect.innerHTML = options.map(c =>
-      `<option value="${c.id}" ${String(c.id) === String(selectedId) ? 'selected' : ''}>${c.emoji ? c.emoji + ' ' : ''}${c.name}</option>`
+      `<option value="${c.id}" ${String(c.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml((c.emoji ? c.emoji + ' ' : '') + c.name)}</option>`
     ).join('');
   }
 
@@ -1455,11 +1450,11 @@ const items = initialItems;
     if (!container) return;
     container.innerHTML = countriesCache.map((c, idx) => `
       <div class="country-manage-row" data-id="${c.id}">
-        <span class="country-manage-row-name">${c.emoji ? c.emoji + ' ' : ''}${c.name}${c.is_default ? '<em>（預設）</em>' : ''}</span>
+        <span class="country-manage-row-name">${escapeHtml((c.emoji ? c.emoji + ' ' : '') + c.name)}${c.is_default ? '<em>（預設）</em>' : ''}</span>
         <div class="country-manage-row-actions">
           <button type="button" class="btn-country-up" data-id="${c.id}" ${idx === 0 ? 'disabled' : ''}>↑</button>
           <button type="button" class="btn-country-down" data-id="${c.id}" ${idx === countriesCache.length - 1 ? 'disabled' : ''}>↓</button>
-          <button type="button" class="btn-country-collaborators" data-id="${c.id}" data-name="${c.name}" title="管理協作者">👥</button>
+          <button type="button" class="btn-country-collaborators" data-id="${c.id}" data-name="${escapeHtml(c.name)}" title="管理協作者">👥</button>
           <button type="button" class="btn-country-edit" data-id="${c.id}">編輯</button>
           <button type="button" class="btn-country-delete" data-id="${c.id}" ${c.is_default ? 'disabled title="預設國家不可刪除"' : ''}>刪除</button>
         </div>
@@ -1641,7 +1636,7 @@ const items = initialItems;
     }
     listEl.innerHTML = list.map(c => `
       <div class="country-manage-row" data-id="${c.id}">
-        <span class="country-manage-row-name">${c.user_email}</span>
+        <span class="country-manage-row-name">${escapeHtml(c.user_email)}</span>
         <div class="country-manage-row-actions">
           <button type="button" class="btn-country-collaborator-remove" data-id="${c.id}">移除</button>
         </div>
@@ -1754,7 +1749,7 @@ const items = initialItems;
     subCatGroup.style.display = 'block';
     let html = '<option value="">請選擇子分類</option>';
     subs.forEach(sub => {
-      html += `<option value="${sub.id}" ${String(sub.id) === String(selectedSubId) ? 'selected' : ''}>${sub.name}</option>`;
+      html += `<option value="${sub.id}" ${String(sub.id) === String(selectedSubId) ? 'selected' : ''}>${escapeHtml(sub.name)}</option>`;
     });
     subCatSelect.innerHTML = html;
   }
@@ -2172,7 +2167,7 @@ const items = initialItems;
             const name = allowedUser?.display_name || w.user_name || w.user_email;
             const q = w.quantity || 1;
             total += q;
-            listHtml += `<div class="wishlist-name-item">👤 ${name}：${q} 個</div>`;
+            listHtml += `<div class="wishlist-name-item">👤 ${escapeHtml(name)}：${q} 個</div>`;
           });
           
           listHtml += `
@@ -2418,18 +2413,18 @@ const items = initialItems;
       if (exploreResults) {
         if (data.items && data.items.length > 0) {
           let html = `
-            <div class="explore-results-title">🔍 網路搜尋日本「${query}」推薦結果：</div>
+            <div class="explore-results-title">🔍 網路搜尋日本「${escapeHtml(query)}」推薦結果：</div>
             <div class="explore-results-list">
           `;
           data.items.forEach((item) => {
             html += `
-              <div class="explore-card" data-name="${item.name.replace(/"/g, '&quot;')}" data-link="${item.link}" data-desc="${item.description.replace(/"/g, '&quot;')}">
+              <div class="explore-card" data-name="${escapeHtml(item.name)}" data-link="${escapeHtml(safeHttpUrl(item.link))}" data-desc="${escapeHtml(item.description)}">
                 <div class="explore-card-content">
-                  ${item.thumbnail ? `<img src="${item.thumbnail}" alt="${item.name}" class="explore-thumb">` : ''}
-                  <h4 class="explore-card-title">${item.name}</h4>
-                  <p class="explore-card-desc">${item.description}</p>
+                  ${item.thumbnail ? `<img src="${escapeHtml(item.thumbnail)}" alt="${escapeHtml(item.name)}" class="explore-thumb">` : ''}
+                  <h4 class="explore-card-title">${escapeHtml(item.name)}</h4>
+                  <p class="explore-card-desc">${escapeHtml(item.description)}</p>
                   <div class="explore-card-meta">
-                    🌐 來源網站：<a href="${item.link}" target="_blank" rel="noopener noreferrer">${item.source}</a>
+                    🌐 來源網站：${safeHttpUrl(item.link) ? `<a href="${escapeHtml(safeHttpUrl(item.link))}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.source)}</a>` : escapeHtml(item.source)}
                   </div>
                 </div>
                 <button type="button" class="btn-explore-add">
@@ -2528,7 +2523,7 @@ const items = initialItems;
       // 插入主分類作為標籤
       const mainOpt = document.createElement('option');
       mainOpt.value = String(mainCat.id);
-      mainOpt.innerHTML = `🌟 主分類：${mainCat.name}`;
+      mainOpt.innerHTML = `🌟 主分類：${escapeHtml(mainCat.name)}`;
       collectSelect.appendChild(mainOpt);
 
       // 插入該主分類下的子分類
@@ -2536,7 +2531,7 @@ const items = initialItems;
       subCats.forEach(subCat => {
         const subOpt = document.createElement('option');
         subOpt.value = String(subCat.id);
-        subOpt.innerHTML = `    └─ 子分類：${subCat.name}`;
+        subOpt.innerHTML = `    └─ 子分類：${escapeHtml(subCat.name)}`;
         collectSelect.appendChild(subOpt);
       });
     });
