@@ -234,6 +234,19 @@
   .ta-mapopen, .ta-mapbtns .ta-fold { display: none !important; }
 }
 
+/* ---- 收藏 ---- */
+.ta-chip .ti { font-size: 18px; }
+.ta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; padding: 12px 12px 90px !important; }
+.ta-item { position: relative; min-width: 0; }
+.ta-pic, .ta-bigpic { display: grid !important; place-items: center; width: 100%; background: #fff !important; border: 1px solid var(--line) !important; border-radius: 12px; overflow: hidden; }
+.ta-pic { aspect-ratio: 1; }
+.ta-bigpic { height: 300px; }
+.ta-pic img, .ta-bigpic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ta-noimg .ti { font-size: 32px; color: var(--mute); }
+.ta-itemtext { display: block; width: 100%; padding-top: 6px !important; }
+.ta-itemtext .ta-nm { font-size: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ta-itemtext .ta-mt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---- 按鈕、空狀態、讀取中 ---- */
 .ta-ghost { text-decoration: none; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px !important; border-radius: 10px; border: 1px solid var(--line) !important; background: var(--card) !important; font-size: 15px !important; white-space: nowrap; }
 .ta-ghost:hover { background: var(--oak-soft) !important; }
@@ -350,6 +363,7 @@
   .ta-view[data-map='on'] .ta-mapwrap, .ta-view[data-map='on'][data-mode] .ta-mapwrap { height: auto; visibility: visible; border-left: 1px solid var(--line); }
   .ta-view[data-map='on'][data-mode] .ta-panel { visibility: visible; }
   .ta-view[data-map='off'] .ta-panel > * { max-width: 720px; margin-inline: auto; }
+  .ta-view[data-map='off'] .ta-panel > .ta-grid { max-width: 1100px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
   .ta-mapbtns .ta-z { display: grid; }
   .ta-fab, .ta-mcard { display: none !important; }
   .ta-float { left: 420px; }

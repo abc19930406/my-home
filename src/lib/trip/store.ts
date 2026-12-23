@@ -11,7 +11,7 @@ const TABS: Tab[] = ['plan', 'spots', 'items', 'more'];
 const CACHE_KEY = 'trip-cache-v1';
 const HUES = ['#3E6B8A', '#B5642B', '#87507B', '#4C7A5E', '#6F6459'];
 
-export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {} });
+export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {}, shelf: null });
 
 export const state = {
   phase: 'loading' as 'loading' | 'ready' | 'failed',
@@ -29,7 +29,15 @@ export const state = {
   currentId: null as string | null, // 清單與地圖上標示的景點
   openSpotId: null as string | null, // 詳情開著的景點(寫進網址)
   selection: null as Set<string> | null,
+  // 收藏分頁
+  items: freshItems(),
+  itemView: 'album' as 'album' | 'buy',
 };
+
+// scope：'trip' 這趟＋一般、'all' 這國全部、'general' 只看一般、'c:<國家 id>' 其他國家
+export function freshItems() {
+  return { scope: 'trip', q: '', cat: '', sub: '', recommend: false, who: 'me', showBought: false };
+}
 
 let renderer: (fit?: boolean) => void = () => {};
 export const setRenderer = (fn: typeof renderer) => (renderer = fn);
@@ -139,6 +147,7 @@ export function setTrip(id: string | null) {
   state.currentId = null;
   state.openSpotId = null;
   state.selection = null;
+  state.items = freshItems(); // 收藏跟著行程換
 }
 
 // ---- 網址：/trip-new?trip=<id>&tab=&day=&spot= ----
@@ -181,7 +190,13 @@ export function saveCache() {
     // 不存出發日；走法的說明可能提到住宿，兩端都是公開景點的才存
     const open = new Set(spots.map((s) => String(s.id)));
     const routes = state.data.routes.filter((r) => open.has(String(r.origin_spot_id)) && open.has(String(r.destination_spot_id)));
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {} }));
+    // 收藏只留自己的想買紀錄，朋友的名字與想買不存
+    const shelf = state.data.shelf && {
+      ...state.data.shelf,
+      wishes: state.data.shelf.wishes.filter((w) => w.user_id === state.identity.userId),
+      friends: {},
+    };
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {}, shelf }));
   } catch {
     // 容量不足或瀏覽器禁用儲存時略過
   }

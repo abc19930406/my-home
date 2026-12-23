@@ -190,6 +190,11 @@
 - C 批新增寫入:`spot_transport_routes`(新增／修改／刪除)、`trip_schedule`(新增／修改／刪除,資料庫限站長)、`day_spots.is_done`、`spots.status`。都經 `data.ts` 核對筆數,沒有 RLS 異動
 - 走法的備註經 `linkify`(先逐段轉義)、時刻表網址經 `safeHttpUrl()`;地圖連結只在使用者點下時把景點名稱與地址帶給 Google
 
+### `/trip-new` 收藏頁(2026-12-24,改版規格第 4 階段)
+
+- **沒有資料庫、RLS、金鑰或 API 路由異動**
+- A 批只新增讀取:`japan_categories`、`japan_items`、`wishlist_items`(登入者讀得到全部,訪客 0 筆)、`status.japan_explore_public`、`allowed_users`(只有站長讀,取朋友顯示名稱)。圖片網址經 `safeHttpUrl()`
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)

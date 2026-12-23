@@ -10,6 +10,7 @@ export interface IdentityInput {
   userId: string | null; // null = 沒登入
   email: string | null;
   adminEmail: string;
+  name?: string | null; // 朋友想買清單上顯示的名字
   allowed: boolean; // 在白名單 allowed_users
   tripPermissions: TripPermission[];
   countryIds: string[]; // country_collaborators
@@ -23,9 +24,13 @@ export interface Identity {
   role: Role;
   isAdmin: boolean;
   editableTripIds: string[];
+  name: string;
+  allowed: boolean;
+  wishTripIds: string[]; // 可以標這趟收藏想買的行程
+  countryIds: string[]; // 可以新增收藏的國家
 }
 
-export const GUEST: Identity = { userId: null, email: null, role: 'guest', isAdmin: false, editableTripIds: [] };
+export const GUEST: Identity = { userId: null, email: null, role: 'guest', isAdmin: false, editableTripIds: [], name: '', allowed: false, wishTripIds: [], countryIds: [] };
 
 export function resolveIdentity(input: IdentityInput): Identity {
   if (!input.userId) return GUEST;
@@ -41,7 +46,38 @@ export function resolveIdentity(input: IdentityInput): Identity {
         : input.allowed || input.tripPermissions.length
           ? 'friend'
           : 'stranger';
-  return { userId: input.userId, email: input.email, role, isAdmin, editableTripIds };
+  const wishTripIds = isAdmin ? [] : input.tripPermissions.filter((p) => p.can_edit_wishlist).map((p) => String(p.trip_id));
+  return {
+    userId: input.userId, email: input.email, role, isAdmin, editableTripIds,
+    name: input.name || input.email || '',
+    allowed: input.allowed,
+    wishTripIds,
+    countryIds: input.countryIds.map(String),
+  };
+}
+
+// ---- 收藏(TRIP_REDESIGN_SPEC 第 7 章；資料庫端是 can_wishlist_item 與 japan_items 的寫入政策) ----
+
+interface ItemOwner {
+  country_id?: string | null;
+  trip_id?: string | null;
+  created_by?: string | null;
+}
+
+export function canWish(identity: Identity, item: ItemOwner): boolean {
+  if (!identity.userId) return false;
+  if (identity.isAdmin || identity.countryIds.includes(String(item.country_id))) return true;
+  return item.trip_id ? identity.wishTripIds.includes(String(item.trip_id)) : identity.allowed;
+}
+
+export function canAddItem(identity: Identity, countryId: unknown): boolean {
+  if (identity.isAdmin) return true;
+  return !!countryId && identity.countryIds.includes(String(countryId));
+}
+
+export function canEditItem(identity: Identity, item: ItemOwner): boolean {
+  if (identity.isAdmin) return true;
+  return canAddItem(identity, item.country_id) && !!item.created_by && item.created_by === identity.userId;
 }
 
 export function canEditTrip(identity: Identity, tripId: string | null | undefined): boolean {

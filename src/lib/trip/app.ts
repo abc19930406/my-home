@@ -13,7 +13,9 @@ import { initialSelection } from '../trip-order';
 import { openSpot } from './spot-detail';
 import { openSpotFormAt } from './spot-form';
 import './spot-bulk';
+import './item-sheet';
 import './trip-switcher';
+import { renderItems } from './view-items';
 import { renderPlan } from './view-plan';
 import { openStack, renderSpots, resetBar, selectOnMap, type Frame } from './view-spots';
 import { $, actions, empty, esc, icon } from './ui';
@@ -79,6 +81,10 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
       resetBar();
       frame.float.innerHTML = '';
       renderPlan(frame);
+    } else if (ready && state.tab === 'items') {
+      resetBar();
+      frame.float.innerHTML = frame.mapui.innerHTML = '';
+      renderItems(frame);
     } else if (!spots) {
       resetBar();
       frame.bar.innerHTML = frame.float.innerHTML = frame.mapui.innerHTML = '';
@@ -115,7 +121,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
           ? resolveIdentity({ userId: current.id, email: current.email ?? '', adminEmail, allowed: true, tripPermissions: [], countryIds: [] })
           : GUEST;
       }),
-      loadData().catch((err) => {
+      loadData(!!current && current.email === adminEmail).catch((err) => {
         console.warn('資料讀取失敗：', err);
         return null;
       }),

@@ -85,7 +85,47 @@ export interface Route {
   created_at?: string | null;
 }
 
+export interface Category {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  sort_order?: number | null;
+}
+
+export interface Item {
+  id: string;
+  name: string;
+  category_id?: string | null;
+  note?: string | null;
+  image_url?: string | null;
+  country_id?: string | null;
+  trip_id?: string | null;
+  owner_wishlist?: boolean | null; // 站長的想買(朋友的在 wishlist_items)
+  owner_quantity?: number | null;
+  purchased_at?: string | null;
+  created_by?: string | null;
+  created_at?: string | null;
+}
+
+export interface Wish {
+  id?: string;
+  japan_item_id: string;
+  user_id: string;
+  user_email?: string | null;
+  user_name?: string | null;
+  quantity?: number | null;
+}
+
+export interface Shelf {
+  categories: Category[];
+  items: Item[];
+  wishes: Wish[]; // 站長讀到全部人的；其他人畫面只用自己的
+  friends: Record<string, string>; // Email(小寫) → 顯示名稱，只有站長讀得到
+  explorePublic: boolean;
+}
+
 export interface Data {
+  shelf: Shelf | null; // null = 收藏沒讀到，只影響收藏分頁
   countries: Country[];
   trips: Trip[];
   types: SpotType[];

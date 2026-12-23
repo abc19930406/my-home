@@ -2,7 +2,7 @@
 // RLS 擋下寫入時不會回傳錯誤、只會影響 0 筆，所以每個寫入都要核對受影響筆數。
 import { fetchAllRows } from '../fetch-all';
 import { resolveIdentity, GUEST, type Identity } from './permissions';
-import type { Data, DaySpot, Route, Spot, Trip, TripDay } from './types';
+import type { Data, DaySpot, Item, Route, Shelf, Spot, Trip, TripDay, Wish } from './types';
 
 const PHOTO_BUCKET = 'travel_images';
 
@@ -17,8 +17,8 @@ async function all(table: string, orderBy = 'created_at'): Promise<any[]> {
   return data || [];
 }
 
-export async function loadData(): Promise<Data> {
-  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules] = await Promise.all([
+export async function loadData(admin = false): Promise<Data> {
+  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf] = await Promise.all([
     all('countries', 'sort_order'),
     all('trips'),
     all('spot_types'),
@@ -28,8 +28,29 @@ export async function loadData(): Promise<Data> {
     all('day_spots', 'id'),
     all('spot_transport_routes'),
     loadSchedules(),
+    loadShelf(admin),
   ]);
-  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules };
+  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf };
+}
+
+// 收藏讀失敗不讓整頁失敗，只有收藏分頁顯示重試
+async function loadShelf(admin: boolean): Promise<Shelf | null> {
+  try {
+    const [categories, items, wishes, status, people] = await Promise.all([
+      all('japan_categories', 'sort_order'),
+      all('japan_items'),
+      all('wishlist_items'),
+      supabase.from('status').select('japan_explore_public').eq('id', 1),
+      admin ? supabase.from('allowed_users').select('*') : { data: [], error: null },
+    ]);
+    const friends = Object.fromEntries(
+      (people.data || []).filter((p: any) => p.email && p.display_name).map((p: any) => [String(p.email).toLowerCase(), String(p.display_name)])
+    );
+    return { categories, items: items.reverse(), wishes, friends, explorePublic: !!status.data?.[0]?.japan_explore_public };
+  } catch (err: any) {
+    console.warn('收藏讀取失敗：', err?.message || err);
+    return null;
+  }
 }
 
 // 訪客讀到 0 筆是正常的；讀失敗也只是不顯示日期，不讓整頁失敗
@@ -42,10 +63,10 @@ async function loadSchedules(): Promise<Record<string, string>> {
   return Object.fromEntries((data || []).map((r: any) => [String(r.trip_id), String(r.start_date)]));
 }
 
-export async function loadIdentity(user: { id: string; email?: string } | null, adminEmail: string): Promise<Identity> {
+export async function loadIdentity(user: { id: string; email?: string; user_metadata?: { name?: string } } | null, adminEmail: string): Promise<Identity> {
   if (!user) return GUEST;
   const email = user.email ?? '';
-  const base = { userId: user.id, email, adminEmail, allowed: false, tripPermissions: [], countryIds: [] as string[] };
+  const base = { userId: user.id, email, name: user.user_metadata?.name, adminEmail, allowed: false, tripPermissions: [], countryIds: [] as string[] };
   if (adminEmail && email === adminEmail) return resolveIdentity(base);
   const [allowed, trips, countries] = await Promise.all([
     supabase.from('allowed_users').select('id').ilike('email', email),
