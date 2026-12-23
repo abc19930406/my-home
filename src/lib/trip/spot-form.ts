@@ -5,7 +5,8 @@ import { findNearbyDuplicate, matchType } from '../spot-import';
 import { insertSpot, updateSpots, uploadPhoto, type SpotInput } from './data';
 import type { LatLng } from './geo';
 import { loadGoogle, mapsKey, panTo } from './map';
-import { openSheet, popSheet, sheetOpen, toast } from './sheet';
+import { closeSheets, openSheet, popSheet, sheetOpen, toast } from './sheet';
+import { moveWithUndo } from './spot-move';
 import { canEdit, render, spotById, state, tripById, trips, upsertSpots } from './store';
 import { $, esc, icon } from './ui';
 import { offlineBlocked, runWrite } from './write';
@@ -96,6 +97,12 @@ export function openSpotForm(options: { id?: string; prefill?: Partial<SpotDraft
 
   const editableTrips = () => trips().filter((t) => state.identity.isAdmin || state.identity.editableTripIds.includes(String(t.id)));
   const moreOpen = !!(spot?.open_hours || spot?.price || images.length);
+  const fromTrip = String(spot?.trip_id ?? state.tripId);
+  // 新增時一定顯示；編輯時有別趟可搬才顯示
+  const tripSelect =
+    options.id && editableTrips().length < 2
+      ? ''
+      : `<label class="ta-fld"><span>所屬行程</span><select id="ta-f-trip">${editableTrips().map((t) => option(String(t.id), `${t.emoji || ''} ${t.name}`.trim(), fromTrip)).join('')}</select>${options.id ? '<small class="ta-sub">換行程會移出已排好的天數</small>' : ''}</label>`;
 
   const body = `${options.id ? '' : `<label class="ta-fld"><span>貼 Google 地圖的分享連結</span><input id="ta-f-link" inputmode="url" autocomplete="off" placeholder="貼上後自動帶入下面的資料"></label>`}
 <p class="ta-status" data-slot="status" role="status" hidden></p>
@@ -107,7 +114,7 @@ export function openSpotForm(options: { id?: string; prefill?: Partial<SpotDraft
 <label class="ta-fld"><span>備註</span><textarea id="ta-f-note" placeholder="必點、訂位方式、注意事項">${esc(spot?.note ?? '')}</textarea></label>
 <button type="button" class="ta-sw ta-mb" role="switch" id="ta-f-private" aria-checked="${draft.isPrivate}"><span>只給我和協作者看<br><small>住宿會自動打開</small></span><i></i></button>
 <details${moreOpen ? ' open' : ''}><summary class="ta-link">更多欄位</summary>
-${options.id ? '' : `<label class="ta-fld"><span>所屬行程</span><select id="ta-f-trip">${editableTrips().map((t) => option(String(t.id), `${t.emoji || ''} ${t.name}`.trim(), String(state.tripId))).join('')}</select></label>`}
+${tripSelect}
 <label class="ta-fld"><span>開放時間</span><input id="ta-f-hours" value="${esc(spot?.open_hours ?? '')}"></label>
 <label class="ta-fld"><span>價格</span><input id="ta-f-price" value="${esc(spot?.price ?? '')}"></label>
 <div class="ta-fld"><span>照片</span><div class="ta-photos" data-slot="photos"></div>
@@ -281,8 +288,9 @@ ${options.id ? '' : `<label class="ta-fld"><span>所屬行程</span><select id="
           note: value('note'),
           images,
         };
-        // 改所屬行程要走 move_spots(第 2 階段)，編輯時不送 trip_id
+        // 編輯時換行程不可直接改 trip_id，要走 move_spots(見下方)
         const tripId = options.id ? '' : value('trip') || String(state.tripId);
+        const moveTo = options.id && value('trip') && value('trip') !== fromTrip ? value('trip') : '';
         let savedId = '';
         const ok = await runWrite(
           options.id ? '儲存景點' : '新增景點',
@@ -297,7 +305,11 @@ ${options.id ? '' : `<label class="ta-fld"><span>所屬行程</span><select id="
         );
         if (!ok) return;
         if (el.isConnected) popSheet(1);
-        if (options.id) return toast('改好了');
+        if (options.id) {
+          if (!moveTo) return toast('改好了');
+          await moveWithUndo([options.id], moveTo, { message: `改好了，搬到「${tripById(moveTo)?.name ?? ''}」`, after: closeSheets });
+          return;
+        }
         const here = String(tripId) === String(state.tripId);
         if (here) {
           state.filters.q = '';

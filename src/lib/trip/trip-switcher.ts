@@ -1,6 +1,6 @@
 // 行程切換：依國家分組；站長可設預設、調順序、新增行程(TRIP_REDESIGN_SPEC 4.1)。
 import { nextSortOrder } from '../trip-order';
-import { insertDays, insertTrip, updateTrip } from './data';
+import { insertDays, insertSchedule, insertTrip, updateTrip } from './data';
 import { closeSheets, openSheet, popSheet, toast } from './sheet';
 import { daysOf, render, setTrip, spotsOf, state, tripById, trips } from './store';
 import { $, actions, esc, icon, menu } from './ui';
@@ -102,7 +102,8 @@ actions['new-trip'] = () => {
       body: `<div class="ta-two ta-emoji"><label class="ta-fld"><span>圖示</span><input id="ta-n-emoji" value="🧳" maxlength="8"></label>
 <label class="ta-fld"><span>名稱（必填）</span><input id="ta-n-name" placeholder="例如 2027 京都賞櫻" autocomplete="off"></label></div>
 <label class="ta-fld"><span>國家</span><select id="ta-n-country">${state.data.countries.map((c) => `<option value="${esc(c.id)}"${String(c.id) === String(current) ? ' selected' : ''}>${esc(c.emoji || '')} ${esc(c.name)}</option>`).join('')}</select></label>
-<label class="ta-fld"><span>幾天</span><input id="ta-n-days" type="number" inputmode="numeric" min="0" max="60" value="5"></label>`,
+<label class="ta-fld"><span>幾天</span><input id="ta-n-days" type="number" inputmode="numeric" min="0" max="60" value="5"></label>
+<label class="ta-fld"><span>出發日（選填）</span><input id="ta-n-start" type="date"><small class="ta-sub">只有站長和這趟的協作者看得到</small></label>`,
       footer: '<button type="button" class="ta-main" data-role="create">建立</button>',
     }),
     mount: (el) => {
@@ -119,8 +120,9 @@ actions['new-trip'] = () => {
         const countryId = $<HTMLSelectElement>('#ta-n-country', el)!.value;
         const emoji = $<HTMLInputElement>('#ta-n-emoji', el)!.value.trim() || '🧳';
         const count = Math.min(60, Math.max(0, Math.floor(Number($<HTMLInputElement>('#ta-n-days', el)!.value) || 0)));
+        const startDate = $<HTMLInputElement>('#ta-n-start', el)!.value;
         let madeId = '';
-        let daysFailed = false;
+        const failed: string[] = [];
         const ok = await runWrite('新增行程', async () => {
           const trip = await insertTrip({ name, emoji, country_id: countryId, sort_order: nextSortOrder(state.data.trips, countryId) });
           madeId = String(trip.id);
@@ -130,14 +132,22 @@ actions['new-trip'] = () => {
             state.data.days.push(...(await insertDays(madeId, Array.from({ length: count }, (_, i) => i + 1))));
           } catch (err) {
             console.warn('開天數失敗：', err);
-            daysFailed = true;
+            failed.push('天數');
+          }
+          if (startDate) {
+            try {
+              await insertSchedule(madeId, startDate);
+            } catch (err) {
+              console.warn('儲存出發日失敗：', err);
+              failed.push('出發日');
+            }
           }
         }, create);
         if (!ok) return;
         closeSheets();
         setTrip(madeId);
         render();
-        toast(daysFailed ? `已建立「${name}」，但天數沒有開成功` : `已建立「${name}」`);
+        toast(failed.length ? `已建立「${name}」，但${failed.join('和')}沒有存成功` : `已建立「${name}」`);
       });
     },
   });

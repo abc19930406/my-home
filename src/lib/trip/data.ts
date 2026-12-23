@@ -92,6 +92,46 @@ export async function deleteDaySpots(ids: string[]): Promise<void> {
   expect(await supabase.from('day_spots').delete().in('id', ids).select('id'), ids.length);
 }
 
+// ---- 搬到別趟 ----
+
+export interface MoveSnapshot {
+  daySpots: DaySpot[];
+  routes: Record<string, unknown>[]; // spot_transport_routes 的整列
+}
+
+// 搬移函式會刪掉行程安排，以及只有一端被搬走的走法；搬之前先讀出來，復原時放回去
+export async function readMoveSnapshot(ids: string[]): Promise<MoveSnapshot> {
+  const [daySpots, from, to] = await Promise.all([
+    supabase.from('day_spots').select('*').in('spot_id', ids),
+    supabase.from('spot_transport_routes').select('*').in('origin_spot_id', ids),
+    supabase.from('spot_transport_routes').select('*').in('destination_spot_id', ids),
+  ]);
+  const failed = daySpots.error || from.error || to.error;
+  if (failed) throw new Error(failed.message);
+  const moved = new Set(ids.map(String));
+  const routes = [...from.data, ...to.data].filter(
+    (r: any) => moved.has(String(r.origin_spot_id)) !== moved.has(String(r.destination_spot_id))
+  );
+  return { daySpots: daySpots.data, routes };
+}
+
+// move_spots 全部成功或全部不動；回傳實際搬了幾個
+export async function moveSpots(ids: string[], tripId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('move_spots', { p_spot_ids: ids, p_target_trip: tripId });
+  if (error) throw new Error(error.message);
+  if (data !== ids.length) throw new Error(`要搬 ${ids.length} 個，實際搬了 ${data} 個`);
+}
+
+export async function insertRoutes(rows: Record<string, unknown>[]): Promise<void> {
+  if (!rows.length) return;
+  const fresh = rows.map(({ id, created_at, ...rest }) => rest);
+  expect(await supabase.from('spot_transport_routes').insert(fresh).select('id'), fresh.length);
+}
+
+export async function insertSchedule(tripId: string, startDate: string): Promise<void> {
+  expect(await supabase.from('trip_schedule').insert([{ trip_id: tripId, start_date: startDate }]).select('trip_id'), 1);
+}
+
 export async function insertDays(tripId: string, numbers: number[]): Promise<TripDay[]> {
   if (!numbers.length) return [];
   const rows = numbers.map((n) => ({ trip_id: tripId, day_number: n }));

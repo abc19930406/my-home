@@ -1,11 +1,12 @@
-// 選取多個景點之後的動作。「搬到別趟」第 2 階段有 move_spots 才提供。
+// 選取多個景點之後的動作。
 import { deleteSpots, updateSpots, type SpotInput } from './data';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { statusOf } from './spot-filter';
 import { removeSpots, render, spotById, state, upsertSpots } from './store';
 import { openSchedule } from './spot-detail';
+import { moveTargets, moveWithUndo } from './spot-move';
 import type { Spot } from './types';
-import { $, actions, esc } from './ui';
+import { $, actions, esc, icon } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
 const selected = () => [...(state.selection ?? [])].map((id) => spotById(id)).filter((s): s is Spot => !!s);
@@ -45,6 +46,32 @@ function applyToSelection(what: string, message: (n: number) => string, changes:
 }
 
 actions['bulk-day'] = () => openSchedule(selected().map((s) => String(s.id)));
+
+actions['bulk-move'] = () => {
+  const count = selected().length;
+  if (!count || offlineBlocked()) return;
+  openSheet({
+    view: () => ({
+      title: `把 ${count} 個景點搬到`,
+      flush: true,
+      body:
+        moveTargets(state.tripId)
+          .map((t) => `<button type="button" class="ta-tr" data-a="move-to" data-v="${esc(t.id)}"><span>${esc(t.emoji || '🧳')}</span><span><span class="ta-nm">${esc(t.name)}</span><span class="ta-mt">${state.data.spots.filter((s) => String(s.trip_id) === String(t.id)).length} 個景點</span></span>${icon('arrow-right-circle')}</button>`)
+          .join('') +
+        '<p class="ta-sub ta-pad-x">已排進某天的會移出那一天；和沒一起搬的景點之間存的走法會移除。</p>',
+    }),
+  });
+};
+
+actions['move-to'] = (tripId, el) => {
+  void moveWithUndo(selected().map((s) => String(s.id)), tripId, {
+    button: el,
+    after: () => {
+      popSheet(1);
+      state.selection = null;
+    },
+  });
+};
 
 actions['bulk-type'] = () => {
   const count = selected().length;
