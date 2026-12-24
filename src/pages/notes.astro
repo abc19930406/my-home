@@ -187,7 +187,11 @@ import '../styles/notes.css';
           </div>
           <div class="notes-form-group">
             <label for="notes-note-images">圖片（可多選，單張上限 8MB）</label>
-            <input type="file" id="notes-note-images" accept="image/*" multiple />
+            <label class="notes-photo-drop" data-photo-drop>
+              <span>拖照片到這裡，或點一下選照片</span>
+              <input type="file" id="notes-note-images" accept="image/*" multiple />
+              <small data-photo-note role="status"></small>
+            </label>
             <div id="notes-note-image-previews" class="notes-image-previews"></div>
           </div>
           <div class="notes-form-actions">
@@ -211,6 +215,7 @@ import '../styles/notes.css';
 
 <script>
   import { getSupabaseBrowserClient } from '../lib/supabase-browser.js';
+  import { bindPhotoDrop } from '../lib/photo-drop';
 
   interface SourceRow {
     id: string;
@@ -685,7 +690,10 @@ import '../styles/notes.css';
     container.innerHTML = existingHtml + pendingHtml;
   }
 
-  document.getElementById('notes-note-images')?.addEventListener('change', (e) => {
+  const noteForm = document.getElementById('notes-note-form');
+  const noteImagesInput = document.getElementById('notes-note-images') as HTMLInputElement | null;
+  if (noteForm && noteImagesInput) bindPhotoDrop(noteForm, noteImagesInput);
+  noteImagesInput?.addEventListener('change', (e) => {
     const input = e.target as HTMLInputElement;
     const files = input.files;
     if (!files) return;

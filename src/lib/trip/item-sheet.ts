@@ -2,7 +2,9 @@
 import { safeHttpUrl } from '../escape-html';
 import { categoryLabel, othersOf } from './items';
 import { qtyOf } from './item-actions';
+import { imagesOf } from './more';
 import { canEditItem, canWish } from './permissions';
+import { thumbs } from './photos';
 import { openSheet } from './sheet';
 import { state, tripById } from './store';
 import type { Item, Wish } from './types';
@@ -17,9 +19,10 @@ function detailView(id: string) {
   const photo = safeHttpUrl(item.image_url)
     ? `<button type="button" class="ta-bigpic" data-a="item-photo" data-v="${esc(item.id)}" aria-label="放大照片">${itemImage(item)}</button>`
     : `<div class="ta-bigpic">${itemImage(item)}</div>`;
+  const more = thumbs(imagesOf(item).slice(1));
   return {
     title: item.name,
-    body: `${photo}<div class="ta-wrap ta-pills ta-mt8"><span class="ta-pill ta-g">${esc(categoryLabel(shelf.categories, item.category_id))}</span>
+    body: `${photo}${more && `<div class="ta-mt8">${more}</div>`}<div class="ta-wrap ta-pills ta-mt8"><span class="ta-pill ta-g">${esc(categoryLabel(shelf.categories, item.category_id))}</span>
 <span class="ta-pill ta-g">${esc(trip ? trip.name : '一般收藏')}</span>${item.purchased_at ? `<span class="ta-pill ta-ok">${icon('check')}買到了</span>` : ''}</div>
 ${item.note ? `<p class="ta-note ta-mt8">${linkify(item.note)}</p>` : ''}
 ${wantHtml(item)}${friendsHtml(item)}`,

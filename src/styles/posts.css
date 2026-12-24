@@ -416,6 +416,53 @@ html.theme-night .halo-moon { opacity: 1; }
   border-color: var(--nb-text-muted);
 }
 
+/* 照片欄位：有滑鼠時是可拖可點的虛線框(拖放見 lib/photo-drop.ts)，手機維持原本的選檔按鈕 */
+.photo-drop {
+  display: block;
+}
+
+.photo-drop span {
+  display: none;
+}
+
+.photo-drop small {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--nb-text-body);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .photo-drop {
+    position: relative;
+    padding: 1.5rem 0.75rem;
+    border: 2px dashed var(--nb-border);
+    border-radius: 6px;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .photo-drop span {
+    display: inline;
+  }
+
+  .photo-drop input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .photo-drop:focus-within {
+    border-color: var(--nb-text-body);
+  }
+}
+
+.photo-drop[data-over] {
+  border-color: var(--nb-text-body);
+  background: rgba(255, 255, 255, 0.12);
+}
+
 .form-actions {
   display: flex;
   justify-content: flex-end;

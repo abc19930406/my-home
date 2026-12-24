@@ -258,6 +258,53 @@
   border-color: var(--notes-accent);
 }
 
+/* 照片欄位：有滑鼠時是可拖可點的虛線框(拖放見 lib/photo-drop.ts)，手機維持原本的選檔按鈕 */
+.notes-photo-drop {
+  display: block;
+}
+
+.notes-photo-drop span {
+  display: none;
+}
+
+.notes-photo-drop small {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--notes-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notes-photo-drop {
+    position: relative;
+    padding: 1.5rem 0.75rem;
+    border: 2px dashed rgba(196, 149, 106, 0.45);
+    border-radius: 6px;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .notes-photo-drop span {
+    display: inline;
+  }
+
+  .notes-photo-drop input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .notes-photo-drop:focus-within {
+    border-color: var(--notes-accent);
+  }
+}
+
+.notes-photo-drop[data-over] {
+  border-color: var(--notes-accent);
+  background: rgba(196, 149, 106, 0.15);
+}
+
 .notes-form-actions {
   display: flex;
   justify-content: flex-end;

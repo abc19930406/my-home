@@ -289,7 +289,9 @@ if (!session) {
 - **整站管理**:`manage.ts`(國家、收藏協作者、景點類型、收藏分類、沒有歸屬的景點),只有站長看得到。有資料在用的國家／類型不給刪(送出前再向資料庫查一次)；分類可刪，收藏的 `category_id` 由資料庫清空
 - **AI 助手**:`ai.ts` 面板;登入憑證由 `trip.astro` 經 `app.setUser(user, token)` 傳入。`/api/ai-assistant` 回應的 `changed` 為真就重讀資料。開面板前先收掉其他面板
 - **地圖點地標新增**(2026-12-24):`map.ts` 只在景點分頁且可編輯時打開 `clickableIcons`,點到地標攔下 Google 預設視窗,交給 `place-card.ts`。查地點用 `spot-form.ts` 的 `fetchPlace`(與貼連結同一組欄位,每開一張卡片查一次);「加入這趟」直接存,不開表單
-- **多張照片欄位共用 `photos.ts`**(2026-12-24):景點與走法的表單用 `photosHtml`／`mountPhotos`(選了就上傳到 `travel_images`,按儲存才寫進資料),縮圖列用 `thumbs`
+- **多張照片欄位共用 `photos.ts`**(2026-12-24):景點與走法的表單用 `photosHtml`／`mountPhotos`(選了就上傳到 `travel_images`,按儲存才寫進資料),縮圖列用 `thumbs`。收藏、優惠券、地鐵圖用同檔的 `photoField`(按儲存才上傳,中途放棄不留檔案)
+- **收藏、優惠券、地鐵圖可放多張**(2026-12-24):全部照片存 `images`,`image_url` 固定是第一張(封面,`/trip-old` 也讀這欄)。讀取一律經 `more.ts` 的 `imagesOf`:舊資料沒有 `images`,或 `/trip-old` 改過 `image_url` 時,以 `image_url` 為準
+- **拖照片上傳 `src/lib/photo-drop.ts`**(全站共用,2026-12-24):`bindPhotoDrop(表單, input)` 把拖進來的檔案放進原本的 `<input type="file">` 再觸發 `change`,上傳與檢查沿用各頁自己的處理。框框要有 `data-photo-drop` 和 `data-photo-note`。擋下非圖片與 HEIC／TIFF;沒放在表單上時不讓瀏覽器打開檔案、離開頁面。`/trip`、`/posts`、`/notes` 使用中,往後新增照片欄位也用它
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱
@@ -313,7 +315,7 @@ if (!session) {
 | income_categories | 收入來源（動態管理） |
 | expense_categories | 支出分類（動態管理） |
 | japan_categories | 日本收藏分類（兩層） |
-| japan_items | 日本收藏品項（含 owner_wishlist、owner_quantity、trip_id；trip_id NULL=一般收藏，有值=歸屬該行程，見 PROJECT_ARCHITECTURE_V2.md 第四節）；`purchased_at`＝買到了(2026-12-23 新增欄位,畫面第 4 階段) |
+| japan_items | 日本收藏品項（含 owner_wishlist、owner_quantity、trip_id；trip_id NULL=一般收藏，有值=歸屬該行程，見 PROJECT_ARCHITECTURE_V2.md 第四節）；`purchased_at`＝買到了(2026-12-23 新增欄位,畫面第 4 階段)；`images`＝全部照片（2026-12-24） |
 | allowed_users | 日本收藏白名單（email + display_name） |
 | wishlist_items | 朋友/家人願望清單（含 quantity） |
 | trips | 旅行行程 |
@@ -323,8 +325,8 @@ if (!session) {
 | trip_days | 每日行程（關聯 trips） |
 | trip_schedule | 行程出發日(2026-12-23 新增),只有站長和該行程協作者可讀 |
 | day_spots | 每天景點安排（關聯 trip_days + spots）；`is_done`＝到了(2026-12-23 新增欄位,畫面第 3 階段) |
-| travel_coupons | 優惠券，全站共用（✅ UI 已上線） |
-| travel_subway_maps | 地鐵圖，全域分類庫（✅ 已調整，新增 category 欄位；trip_id 停用不刪，留待階段 9） |
+| travel_coupons | 優惠券，全站共用（✅ UI 已上線）；`images`＝全部照片（2026-12-24） |
+| travel_subway_maps | 地鐵圖，全域分類庫（✅ 已調整，新增 category 欄位；trip_id 停用不刪，留待階段 9）；`images`＝全部照片（2026-12-24） |
 | trip_subway_categories | ✅ 已上線，行程關聯地鐵圖分類 |
 | spot_transport_routes | ✅ 已上線，景點間交通方式（含行程模式內嵌區塊） |
 | trip_collaborators | ✅ 已上線，行程協作者權限（can_edit_wishlist、can_edit_itinerary 皆已在對應表 RLS 生效） |

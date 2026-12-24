@@ -136,7 +136,11 @@ try {
                   </div>
                   <div class="form-group">
                     <label>照片 (選填，支援多張)</label>
-                    <input type="file" id="post-image" accept="image/*" multiple />
+                    <label class="photo-drop" data-photo-drop>
+                      <span>拖照片到這裡，或點一下選照片</span>
+                      <input type="file" id="post-image" accept="image/*" multiple />
+                      <small data-photo-note role="status"></small>
+                    </label>
                     <input type="hidden" id="post-image-urls" />
                   </div>
                 </div>
@@ -231,6 +235,7 @@ try {
 
 <script>
   import { getSupabaseBrowserClient } from '../../lib/supabase-browser.js';
+  import { bindPhotoDrop } from '../../lib/photo-drop';
   const supabase = getSupabaseBrowserClient();
 
   // 觸發重新部署:改經後端 API 驗證管理員身分,hook 網址不再暴露於前端
@@ -852,6 +857,7 @@ try {
 
   // 圖片上傳：私有 bucket post_media，路徑為 {post_id}/{檔名}；
   // 新增文章時 id 尚未存在，先存進 pending/ 暫存資料夾，送出表單成功拿到 id 後再搬移歸位
+  if (postForm && postImageInput) bindPhotoDrop(postForm, postImageInput);
   postImageInput?.addEventListener('change', async (e) => {
     const files = (e.target as HTMLInputElement).files;
     if (!files || files.length === 0) return;

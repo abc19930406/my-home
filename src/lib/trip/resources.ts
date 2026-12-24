@@ -1,8 +1,8 @@
 // 優惠券與地鐵圖(全站共用；只有站長能增刪)，以及每趟行程要顯示哪些地鐵圖分類。
 import { safeHttpUrl } from '../escape-html';
-import { uploadPhoto } from './data';
 import { deleteRow, insertRow, updateRow } from './data-more';
-import { activeCategories } from './more';
+import { activeCategories, imagesOf } from './more';
+import { photoField, photosHtml, thumbs } from './photos';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { canEdit, render, state } from './store';
 import type { Coupon, SubwayMap, TripCategory } from './types';
@@ -14,56 +14,6 @@ const isAdmin = () => state.identity.isAdmin;
 
 export const mapCategories = () =>
   [...new Set((state.data.resources?.maps ?? []).map((m) => m.category))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
-
-// ---- 表單裡的圖片欄位：按儲存才上傳 ----
-
-const photoHtml = `<div class="ta-fld"><span>圖片</span><div class="ta-photos" data-slot="photo"></div>
-<label class="ta-ghost ta-w">${icon('camera')}拍照或選照片<input type="file" accept="image/*" data-role="file" hidden></label></div>`;
-
-function photoField(initial: string, changed: () => void) {
-  let url = initial;
-  let file: File | null = null;
-  let preview = '';
-  const release = () => preview && URL.revokeObjectURL(preview);
-  const draw = (el: HTMLElement) => {
-    const src = preview || safeHttpUrl(url);
-    $('[data-slot="photo"]', el)!.innerHTML = src
-      ? `<span><img src="${esc(src)}" alt=""><button type="button" data-role="remove" aria-label="移除圖片">${icon('x')}</button></span>`
-      : '';
-    $('[data-role="remove"]', el)?.addEventListener('click', () => {
-      release();
-      preview = url = '';
-      file = null;
-      changed();
-      draw(el);
-    });
-  };
-  return {
-    release,
-    has: () => !!(file || url),
-    mount(el: HTMLElement) {
-      draw(el);
-      $<HTMLInputElement>('[data-role="file"]', el)!.addEventListener('change', (e) => {
-        const input = e.target as HTMLInputElement;
-        const next = input.files?.[0];
-        input.value = '';
-        if (!next || !next.type.startsWith('image/')) return;
-        release();
-        file = next;
-        preview = URL.createObjectURL(next);
-        changed();
-        draw(el);
-      });
-    },
-    async save(bucket: string): Promise<string | null> {
-      if (file) {
-        url = await uploadPhoto(file, bucket);
-        file = null;
-      }
-      return url || null;
-    },
-  };
-}
 
 const fieldError = (el: HTMLElement, id: string, message: string) => {
   const input = $(`#${id}`, el)!;
@@ -82,10 +32,10 @@ function couponsBody() {
   if (!list.length) return empty('ticket', '還沒有優惠券', '上傳藥妝店或百貨的折扣圖，結帳時放大給店員看。');
   return list
     .map((c) => {
-      const image = safeHttpUrl(c.image_url);
+      const [image, ...more] = imagesOf(c).map((url) => safeHttpUrl(url)).filter(Boolean);
       const link = safeHttpUrl(c.link_url);
       return `<article class="ta-coupon">${image ? `<button type="button" data-a="photo" data-v="${esc(image)}" aria-label="放大 ${esc(c.title)}"><img src="${esc(image)}" alt="" loading="lazy"></button>` : ''}
-<div><p class="ta-nm">${esc(c.title)}</p>${c.description ? `<p class="ta-note ta-sub">${linkify(c.description)}</p>` : ''}${link ? externalLink(link, 'ta-link', `前往查看 ${icon('external-link')}`) : ''}</div>
+<div><p class="ta-nm">${esc(c.title)}</p>${c.description ? `<p class="ta-note ta-sub">${linkify(c.description)}</p>` : ''}${link ? externalLink(link, 'ta-link', `前往查看 ${icon('external-link')}`) : ''}${thumbs(more)}</div>
 ${isAdmin() ? `<span class="ta-acts"><button type="button" data-a="coupon-edit" data-v="${esc(c.id)}" aria-label="修改">${icon('pencil')}</button><button type="button" data-a="coupon-delete" data-v="${esc(c.id)}" aria-label="刪除">${icon('trash')}</button></span>` : ''}</article>`;
     })
     .join('');
@@ -106,7 +56,7 @@ const couponById = (id: string) => state.data.resources?.coupons.find((c) => Str
 function openCouponForm(coupon: Coupon | null) {
   if (!isAdmin() || offlineBlocked()) return;
   let dirty = false;
-  const photo = photoField(coupon?.image_url ?? '', () => (dirty = true));
+  const photo = photoField(imagesOf(coupon), () => (dirty = true));
   openSheet({
     dirty: () => dirty,
     closed: photo.release,
@@ -114,7 +64,7 @@ function openCouponForm(coupon: Coupon | null) {
       title: coupon ? '修改優惠券' : '新增優惠券',
       body: `${textField('ta-c-title', '名稱（必填）', coupon?.title)}
 <label class="ta-fld"><span>說明</span><textarea id="ta-c-desc">${esc(coupon?.description ?? '')}</textarea></label>
-${textField('ta-c-link', '網址', coupon?.link_url, 'type="url" inputmode="url"')}${photoHtml}`,
+${textField('ta-c-link', '網址', coupon?.link_url, 'type="url" inputmode="url"')}${photosHtml('圖片', '拍照或選照片')}`,
       footer: '<button type="button" class="ta-main" data-role="save">儲存</button>',
     }),
     mount: (el) => {
@@ -128,7 +78,7 @@ ${textField('ta-c-link', '網址', coupon?.link_url, 'type="url" inputmode="url"
         if (link && !/^https?:\/\//i.test(link)) return fieldError(el, 'ta-c-link', '網址要以 http 開頭');
         const fields = { title, description: valueOf(el, 'ta-c-desc') || null, link_url: link || null };
         const ok = await runWrite('儲存優惠券', async () => {
-          const row = { ...fields, image_url: await photo.save('travel_coupons') };
+          const row = { ...fields, ...(await photo.save('travel_coupons')) };
           const list = state.data.resources!.coupons;
           if (coupon) {
             const saved = await updateRow<Coupon>('travel_coupons', coupon.id, row);
@@ -192,9 +142,9 @@ function subwayBody() {
           `<h3 class="ta-h3 ta-mb">${esc(category)}</h3><div class="ta-maps">${maps
             .filter((m) => m.category === category)
             .map((m) => {
-              const image = safeHttpUrl(m.image_url);
+              const [image, ...more] = imagesOf(m).map((url) => safeHttpUrl(url)).filter(Boolean);
               const link = safeHttpUrl(m.external_url);
-              return `<figure>${image ? `<button type="button" data-a="photo" data-v="${esc(image)}" aria-label="放大 ${esc(m.title)}"><img src="${esc(image)}" alt="" loading="lazy"></button>` : ''}
+              return `<figure>${image ? `<button type="button" data-a="photo" data-v="${esc(image)}" aria-label="放大 ${esc(m.title)}"><img src="${esc(image)}" alt="" loading="lazy"></button>` : ''}${thumbs(more)}
 <figcaption><span>${esc(m.title)}</span><span class="ta-acts">${link ? externalLink(link, '', icon('external-link')) : ''}${isAdmin() ? `<button type="button" data-a="map-delete" data-v="${esc(m.id)}" aria-label="刪除 ${esc(m.title)}">${icon('trash')}</button>` : ''}</span></figcaption></figure>`;
             })
             .join('')}</div>`
@@ -243,7 +193,7 @@ actions['map-cat'] = (category, el) => {
 actions['map-new'] = () => {
   if (!isAdmin() || offlineBlocked()) return;
   let dirty = false;
-  const photo = photoField('', () => (dirty = true));
+  const photo = photoField([], () => (dirty = true));
   openSheet({
     dirty: () => dirty,
     closed: photo.release,
@@ -251,7 +201,7 @@ actions['map-new'] = () => {
       title: '上傳地鐵圖',
       body: `${textField('ta-m-title', '名稱（必填）', '')}
 ${textField('ta-m-cat', '分類（必填）', shown?.only, 'list="ta-m-cats" placeholder="例如 東京"')}<datalist id="ta-m-cats">${mapCategories().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-${textField('ta-m-link', '原始網址', '', 'type="url" inputmode="url"')}${photoHtml}`,
+${textField('ta-m-link', '原始網址', '', 'type="url" inputmode="url"')}${photosHtml('圖片', '拍照或選照片')}`,
       footer: '<button type="button" class="ta-main" data-role="save">上傳</button>',
     }),
     mount: (el) => {
@@ -265,10 +215,9 @@ ${textField('ta-m-link', '原始網址', '', 'type="url" inputmode="url"')}${pho
         if (!title) return fieldError(el, 'ta-m-title', '請輸入名稱');
         if (!category) return fieldError(el, 'ta-m-cat', '請輸入分類');
         if (link && !/^https?:\/\//i.test(link)) return fieldError(el, 'ta-m-link', '網址要以 http 開頭');
-        if (!photo.has()) return toast('請先選一張圖片');
+        if (!photo.count()) return toast('請先選一張圖片');
         const ok = await runWrite('上傳地鐵圖', async () => {
-          const image_url = await photo.save('travel_subway_maps');
-          state.data.resources!.maps.push(await insertRow<SubwayMap>('travel_subway_maps', { title, category, external_url: link || null, image_url: image_url! }));
+          state.data.resources!.maps.push(await insertRow<SubwayMap>('travel_subway_maps', { title, category, external_url: link || null, ...(await photo.save('travel_subway_maps')) }));
         }, e.currentTarget as HTMLElement);
         if (!ok) return;
         if (el.isConnected) popSheet(1);

@@ -293,6 +293,10 @@
 .ta-maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .ta-maps figure { margin: 0; min-width: 0; }
 .ta-maps figure > button { width: 100%; aspect-ratio: 1; border: 1px solid var(--line) !important; border-radius: 10px; overflow: hidden; background: #fff !important; }
+.ta-coupon .ta-photos { margin: 8px 0 0; }
+.ta-coupon .ta-photos > * { width: 60px; height: 60px; }
+.ta-maps .ta-photos { gap: 6px; margin: 6px 0 0; }
+.ta-maps .ta-photos > * { width: 52px; height: 52px; }
 .ta-maps img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ta-maps figcaption { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 14px; overflow-wrap: anywhere; }
 .ta-app .ta-acts > a { width: 40px; height: 44px; display: grid; place-items: center; color: var(--mute); }
@@ -322,6 +326,17 @@
 .ta-main:hover { background: var(--wood2) !important; }
 .ta-main.ta-danger { background: var(--red) !important; }
 .ta-w { width: 100%; }
+/* 照片欄位：有滑鼠時是可拖可點的虛線框，手機是一般按鈕 */
+.ta-drop { height: auto; min-height: 44px; flex-wrap: wrap; cursor: pointer; }
+.ta-drop-mouse { display: none; }
+.ta-drop small { flex-basis: 100%; white-space: normal; text-align: center; font-size: 14px; color: var(--red); padding-bottom: 10px; overflow-wrap: anywhere; }
+.ta-drop small:empty { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .ta-drop { min-height: 88px; border: 2px dashed #cfc2ae !important; }
+  .ta-drop-mouse { display: inline; }
+  .ta-drop-touch { display: none; }
+}
+.ta-drop[data-over] { border-color: var(--wood) !important; background: var(--oak-soft) !important; }
 .ta-link { color: var(--red); font-weight: 600; font-size: 15px; min-height: 44px; cursor: pointer; padding: 10px 0; }
 .ta-empty { padding: 36px 20px; text-align: center; }
 .ta-empty > .ti { font-size: 40px; color: var(--oak); }

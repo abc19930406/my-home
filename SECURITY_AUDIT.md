@@ -219,6 +219,11 @@
 - `spot_transport_routes` 新增 `images`(`text[]`，使用者執行 SQL)。沒有 RLS 或儲存空間政策異動：整列的讀寫規則自動適用，牽涉不公開景點的走法由 `routes_hide_private` 整列擋掉；上傳 `travel_images` 沿用 `images_restrict_insert`(站長與行程協作者)
 - 已知限制：`travel_images` 是 PUBLIC，拿到完整網址的人打得開；兩站都公開的走法，訪客看得到圖片。已告知使用者不要放車票 QR code、訂位代號
 
+### 拖照片上傳、收藏／優惠券／地鐵圖多張照片(2026-12-24)
+
+- `japan_items`、`travel_coupons`、`travel_subway_maps` 各新增 `images`(`text[]`)。沒有 RLS 或儲存空間政策異動：讀寫規則是整列判斷，新欄位自動適用；這三張表本來就公開可讀，照片同樣公開
+- 拖放只是把檔案交給原本的檔案欄位，上傳路徑、bucket 與權限不變。前端的格式檢查只為避免破圖，不是安全防線
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)

@@ -71,3 +71,9 @@ export function updatedText(at: number, now = Date.now()): string {
 // 頁面用到的程式與樣式檔。檔名帶內容雜湊，出現沒看過的檔名就是網站有新版
 export const assetsIn = (html: string): string[] => [...new Set(html.match(/\/_astro\/[^"'\s>]+\.(?:js|css)/g) ?? [])];
 export const hasNewAssets = (current: string[], latest: string[]) => latest.some((x) => !current.includes(x));
+
+// 收藏、優惠券、地鐵圖的全部照片。舊資料只有 image_url；舊版 /trip-old 也只改 image_url，兩者對不上時以它為準
+export function imagesOf(row: { image_url?: string | null; images?: string[] | null } | null | undefined): string[] {
+  if (!row?.image_url) return [];
+  return row.images?.includes(row.image_url) ? row.images : [row.image_url];
+}

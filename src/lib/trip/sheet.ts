@@ -229,7 +229,7 @@ export function initSheets(elements: { layer: HTMLElement; toast: HTMLElement; f
   document.addEventListener('keydown', onKeyDown);
   wide.addEventListener('change', arrange);
   actions['sheet-close'] = () => requestClose(stack.length);
-  actions['sheet-back'] = () => popSheet(1);
+  actions['sheet-back'] = () => requestClose(1);
   actions['toast-undo'] = () => {
     const run = undoAction;
     hideToast();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeCategories, assetsIn, categoryIds, hasNewAssets, updatedText, reorder, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
+import { activeCategories, assetsIn, categoryIds, hasNewAssets, imagesOf, updatedText, reorder, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
 
 const trips = [
   { id: 'a', name: '泰國', country_id: 'th' },
@@ -66,4 +66,12 @@ test('網站新版：出現沒看過的檔名才算', () => {
   assert.equal(hasNewAssets(now, assetsIn(page('a1', 'c1'))), false);
   assert.equal(hasNewAssets(now, assetsIn(page('a2', 'c1'))), true);
   assert.equal(hasNewAssets(now, assetsIn('<p>錯誤頁</p>')), false);
+});
+
+test('全部照片：舊資料只有封面、舊版改過封面或移除時以封面為準', () => {
+  assert.deepEqual(imagesOf(null), []);
+  assert.deepEqual(imagesOf({ image_url: 'a' }), ['a']);
+  assert.deepEqual(imagesOf({ image_url: 'a', images: ['a', 'b'] }), ['a', 'b']);
+  assert.deepEqual(imagesOf({ image_url: 'c', images: ['a', 'b'] }), ['c']);
+  assert.deepEqual(imagesOf({ image_url: null, images: ['a'] }), []);
 });

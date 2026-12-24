@@ -99,7 +99,8 @@ export interface Item {
   name: string;
   category_id?: string | null;
   note?: string | null;
-  image_url?: string | null;
+  image_url?: string | null; // 封面＝images 第一張
+  images?: string[] | null; // 讀取一律經 more.ts 的 imagesOf
   country_id?: string | null;
   trip_id?: string | null;
   owner_wishlist?: boolean | null; // 站長的想買(朋友的在 wishlist_items)
@@ -123,14 +124,16 @@ export interface Coupon {
   title: string;
   description?: string | null;
   link_url?: string | null;
-  image_url?: string | null;
+  image_url?: string | null; // 封面＝images 第一張
+  images?: string[] | null; // 讀取一律經 more.ts 的 imagesOf
 }
 
 export interface SubwayMap {
   id: string;
   title: string;
   category: string;
-  image_url: string;
+  image_url?: string | null;
+  images?: string[] | null;
   external_url?: string | null;
 }
 
