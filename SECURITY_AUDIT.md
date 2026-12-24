@@ -210,7 +210,8 @@
 ### 第 6 階段對調(2026-12-24)
 
 - `/trip` 換成新版，舊版移到 `/trip-old`(noindex，無入口連結，但知道網址就打得開)。兩頁用同一套 RLS，沒有新增寫入路徑、金鑰或 API 路由異動
-- **尚未收緊**：`wishlist_items` 目前唯一的 SELECT 政策是 `Authenticated users can read wishlist`(`auth.role() = 'authenticated'`，2026-12-24 使用者以 `pg_policies` 查得)，任何登入帳號仍讀得到所有人的紀錄。收緊的 SQL 待使用者執行
+- **已收緊**(2026-12-24，使用者執行 SQL)：`wishlist_items` 的 SELECT 政策由 `Authenticated users can read wishlist`(`auth.role() = 'authenticated'`)換成 `wishlist_items_select_own_or_admin`(`to authenticated`，`user_id = auth.uid() or public.is_admin()`)。INSERT／UPDATE／DELETE 政策不變。確認結果：全部 46 筆，模擬陌生帳號讀到 0 筆；訪客 0 筆；站長畫面仍看得到朋友的想買
+- 要還原：刪掉新政策，用原名稱與原條件(`for select to public`)重建。舊版 `/trip-old` 的「N 人想買」在朋友身份下只算得到自己
 
 ---
 
@@ -288,7 +289,7 @@ order by tablename, cmd;
 | **japan_categories**(✅ 2026-07-11 寫入已修復,SELECT 維持公開設計) | 🟡 全表可讀(taxonomy,刻意保留) | 否 | 全表可讀(不變) | ~~🔴 任何登入帳號可 CRUD~~ → 已收斂為僅 `is_admin()` 可寫入 | 寫入已收斂,SELECT 維持設計原狀 |
 | **quotes**(✅ 2026-07-11 已修復) | 🟢 僅 `visibility='public'` | 否 | ~~🟡 任何登入帳號可讀全部語錄~~ | ~~🔴 任何登入帳號可 INSERT/UPDATE/DELETE 任何人的語錄~~ | ~~HIGH~~ → 已收斂為 public/is_admin()/is_friend() 判斷,寫入僅 is_admin() |
 | **allowed_users**(白名單,✅ 2026-07-11 已修復) | 否 | 否 | ~~🔴 任何登入帳號可讀/改/刪整份白名單~~ | ~~同左(ALL)~~ | ~~HIGH~~ → 已收斂為管理員全讀/非管理員僅讀自己那一列,寫入僅 `is_admin()` |
-| **wishlist_items**(✅ 2026-07-13 已修復) | 否 | 否 | 🟡 任何登入帳號可讀**所有人的**願望清單(非僅自己,刻意保留,「N 人想買」統計依賴此設計) | ~~🟡 任何登入帳號可對**任意品項**寫入願望清單,只檢查 `auth.uid()=user_id`,未檢查是否真的有權限操作該品項~~ → INSERT/UPDATE 新增 `can_wishlist_item(japan_item_id)` 檢查(一般收藏看白名單 `is_friend()`,行程收藏看 `trip_collaborators.can_edit_wishlist`);DELETE(`auth.uid()=user_id`)刻意不動,權限被撤仍可收回自己標過的,不留殘留 | ~~MEDIUM~~ → 寫入已收斂,SELECT 維持設計原狀 |
+| **wishlist_items**(✅ 2026-07-13 已修復) | 否 | 否 | ~~🟡 任何登入帳號可讀**所有人的**願望清單~~ → 2026-12-24 收緊為本人或 `is_admin()`(見「第 6 階段對調」小節) | ~~🟡 任何登入帳號可對**任意品項**寫入願望清單,只檢查 `auth.uid()=user_id`,未檢查是否真的有權限操作該品項~~ → INSERT/UPDATE 新增 `can_wishlist_item(japan_item_id)` 檢查(一般收藏看白名單 `is_friend()`,行程收藏看 `trip_collaborators.can_edit_wishlist`);DELETE(`auth.uid()=user_id`)刻意不動,權限被撤仍可收回自己標過的,不留殘留 | ~~MEDIUM~~ → 寫入已收斂,SELECT 維持設計原狀 |
 | **spots / trips / trip_days / day_spots**(✅ 2026-07-13 寫入已修復,SELECT 維持公開設計) | 🟡 全表可讀(完整行程、地點、座標,刻意保留) | 否 | 全表可讀(不變) | ~~🔴 任何登入帳號可 CRUD 任何行程/景點~~ → 已收斂:`trips` 一律僅 `is_admin()`;`trip_days`/`spots`/`day_spots` 改用新函式 `can_edit_trip(trip_id)`(管理員,或該行程 `trip_collaborators.can_edit_itinerary=true` 的協作者);`day_spots` 的 INSERT/UPDATE 新增完整性檢查,擋下「把 A 行程景點塞進 B 行程某一天」 | 寫入已收斂,SELECT 維持設計原狀 |
 | **spot_types / spot_subtypes** | 🟡 全表可讀(僅分類名稱) | 否 | 全表可讀 | 🔴 任何登入帳號可 CRUD | **LOW** |
 | **expense_categories / income_categories** | 🟡 全表可讀(記帳分類名稱,非金額) | 否 | 全表可讀 | 🔴 任何登入帳號可 CRUD | **LOW** |
