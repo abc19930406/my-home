@@ -1,5 +1,5 @@
 // 站長的 AI 助手面板。問的是目前看的行程；它動過資料後重新讀一次。
-// 登入憑證由 trip-new.astro 傳進來(全頁唯一呼叫 getSession 的地方)。
+// 登入憑證由 trip.astro 傳進來(全頁唯一呼叫 getSession 的地方)。
 import { closeSheets, openSheet } from './sheet';
 import { state, trip } from './store';
 import { $, actions, esc, icon, linkify } from './ui';

@@ -1,4 +1,4 @@
-// /trip-new 所有的 Supabase 讀寫都在這裡。
+// /trip 所有的 Supabase 讀寫都在這裡。
 // RLS 擋下寫入時不會回傳錯誤、只會影響 0 筆，所以每個寫入都要核對受影響筆數。
 import { fetchAllRows } from '../fetch-all';
 import { resolveIdentity, GUEST, type Identity } from './permissions';

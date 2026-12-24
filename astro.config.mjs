@@ -10,6 +10,8 @@ export default defineConfig({
   redirects: {
     '/japan': '/trip',
     '/travel': '/trip',
+    // 改版期間的網址。先用 302，避免退回舊版時瀏覽器還記著轉址
+    '/trip-new': { status: 302, destination: '/trip' },
   },
   vite: {
     plugins: [

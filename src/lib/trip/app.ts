@@ -1,5 +1,5 @@
-// /trip-new 的進入點：讀資料、外框(頂列與四個分頁)、點擊分派。
-// 身份由頁面(trip-new.astro)傳進來，這裡不呼叫 getSession / onAuthStateChange。
+// /trip 的進入點：讀資料、外框(頂列與四個分頁)、點擊分派。
+// 身份由頁面(trip.astro)傳進來，這裡不呼叫 getSession / onAuthStateChange。
 import { loadData, loadIdentity, useClient } from './data';
 import { initLogin } from './login';
 import { initMap } from './map';

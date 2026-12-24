@@ -3,7 +3,7 @@ import '../styles/global.css';
 import { getSiteTitle } from '../lib/site-title';
 
 // 分頁標題：「頁面名 | 站名」；站名讀共用資料來源(status.site_title)，各頁只傳頁面名；未傳則只顯示站名
-// viewportFit、noindex 只給需要的頁面傳(目前是 /trip-new)，不傳的頁面輸出不變
+// viewportFit、noindex 只給需要的頁面傳(/trip 用 viewportFit、/trip-old 用 noindex)，不傳的頁面輸出不變
 const { title, viewportFit = false, noindex = false } = Astro.props;
 const viewport = `width=device-width, initial-scale=1.0${viewportFit ? ', viewport-fit=cover' : ''}`;
 const siteName = await getSiteTitle();

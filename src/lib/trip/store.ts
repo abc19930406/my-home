@@ -1,4 +1,4 @@
-// /trip-new 的畫面狀態、查詢、網址同步與離線快取。
+// /trip 的畫面狀態、查詢、網址同步與離線快取。
 import { initialSelection, sortTrips } from '../trip-order';
 import { areaOf } from './area';
 import { canEditTrip, GUEST, type Identity } from './permissions';
@@ -150,7 +150,7 @@ export function setTrip(id: string | null) {
   state.items = freshItems(); // 收藏跟著行程換
 }
 
-// ---- 網址：/trip-new?trip=<id>&tab=&day=&spot= ----
+// ---- 網址：/trip?trip=<id>&tab=&day=&spot= ----
 
 export function readUrl() {
   const p = new URLSearchParams(window.location.search);

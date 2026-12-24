@@ -1,4 +1,4 @@
-// /trip-new 的資料形狀，欄位名稱與 Supabase 資料表一致。id 一律當字串比較。
+// /trip 的資料形狀，欄位名稱與 Supabase 資料表一致。id 一律當字串比較。
 
 export interface Country {
   id: string;
