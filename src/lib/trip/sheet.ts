@@ -14,6 +14,7 @@ export interface SheetView {
 export interface SheetOptions {
   view: () => SheetView | null; // 回傳 null 代表資料已經不在，面板自動關閉
   side?: boolean; // 電腦版蓋在內容欄上，地圖維持可見
+  full?: boolean; // 全螢幕深色(看圖用)
   live?: boolean; // 資料變動時重畫(表單不可開，否則打到一半的字會消失)
   dirty?: () => boolean; // 有未儲存的內容，關閉前要確認
   mount?: (el: HTMLElement) => void;
@@ -104,7 +105,7 @@ function arrange() {
 export function openSheet(options: SheetOptions) {
   hideToast();
   const el = document.createElement('div');
-  el.className = 'ta-level';
+  el.className = `ta-level${options.full ? ' ta-full' : ''}`;
   const level: Level = { ...options, el, opener: document.activeElement, openerKey: keyOf(document.activeElement) };
   stack.push(level);
   layer.appendChild(el);

@@ -293,6 +293,7 @@ if (!session) {
 - **收藏、優惠券、地鐵圖可放多張**(2026-12-24):全部照片存 `images`,`image_url` 固定是第一張(封面,`/trip-old` 也讀這欄)。讀取一律經 `more.ts` 的 `imagesOf`:舊資料沒有 `images`,或 `/trip-old` 改過 `image_url` 時,以 `image_url` 為準
 - **拖照片上傳 `src/lib/photo-drop.ts`**(全站共用,2026-12-24):`bindPhotoDrop(表單, input)` 把拖進來的檔案放進原本的 `<input type="file">` 再觸發 `change`,上傳與檢查沿用各頁自己的處理。框框要有 `data-photo-drop` 和 `data-photo-note`。擋下非圖片與 HEIC／TIFF;沒放在表單上時不讓瀏覽器打開檔案、離開頁面。`/trip`、`/posts`、`/notes` 使用中,往後新增照片欄位也用它
 - **注意事項 `notes.ts`**(2026-12-24):一則一列存在 `trip_notes`,每則可放文字、圖片、文件,`is_private` 預設 true。附件在私人 bucket `trip_files`(路徑「行程 id/隨機檔名」,`files` 欄位記路徑、檔名、格式、大小),讀寫在 `data-notes.ts`,網址是 1 小時的臨時網址,由 `notes.ts` 快取並提早換新。表單欄位是 `photos.ts` 的 `fileField`,格式檢查是 `photo-drop.ts` 的 `pickFiles`(格式清單要和 bucket 的 `allowed_mime_types` 一致)。刪除一則、移除附件、刪行程都會真的刪檔。離線快取只存公開的。`trips.note` 只剩 `/trip-old` 在用
+- **看圖 `photo-view.ts`**(2026-12-24):所有照片放大都走 `openPhoto()`(`data-a="photo"` 或 `item-photo`),全螢幕置中、兩指縮放、點一下放大、拖曳、滾輪。用 `openSheet` 的 `full` 選項，返回／ESC 沿用面板。縮放計算在 `photo-zoom.ts`(純函式，有測試)。圖片墊白底，透明背景的圖才看得清楚
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱

@@ -4,6 +4,7 @@ import { categoryLabel, othersOf } from './items';
 import { qtyOf } from './item-actions';
 import { imagesOf } from './more';
 import { canEditItem, canWish } from './permissions';
+import { openPhoto } from './photo-view';
 import { thumbs } from './photos';
 import { openSheet } from './sheet';
 import { state, tripById } from './store';
@@ -58,11 +59,7 @@ function friendsHtml(item: Item) {
 
 actions.item = (id) => openSheet({ live: true, view: () => detailView(id) });
 
-actions['item-photo'] = (id) =>
-  openSheet({
-    view: () => {
-      const item = itemById(id);
-      const src = item ? safeHttpUrl(item.image_url) : '';
-      return item && src ? { title: item.name, body: `<img class="ta-photo-full" src="${esc(src)}" alt="${esc(item.name)}">` } : null;
-    },
-  });
+actions['item-photo'] = (id) => {
+  const item = itemById(id);
+  if (item) openPhoto(item.image_url, item.name);
+};

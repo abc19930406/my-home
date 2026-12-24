@@ -392,8 +392,6 @@ a.ta-file:hover { background: var(--oak-soft); }
 .ta-photos > * { position: relative; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line) !important; }
 .ta-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ta-photos span button { position: absolute; right: 2px; top: 2px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, .94) !important; display: grid; place-items: center; }
-.ta-photo-full { display: block; max-width: 100%; margin: 0 auto; border-radius: 10px; cursor: zoom-in; }
-.ta-photo-full.ta-zoomed { max-width: none; width: 300%; border-radius: 0; cursor: zoom-out; }
 
 .ta-fld { display: block; margin-bottom: 16px; min-width: 0; }
 .ta-fld > span, .ta-lab { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px !important; }
@@ -470,3 +468,14 @@ a.ta-file:hover { background: var(--oak-soft); }
   .ta-layer.ta-side .ta-sheet { inset: 0; width: auto; max-height: none; transform: none; border-radius: 0; }
   .ta-toast { bottom: 24px; }
 }
+
+/* ---- 全螢幕看圖(photo-view.ts)：放在最後，蓋過手機與電腦的面板樣式 ---- */
+.ta-full .ta-sheet { inset: 0; width: auto; max-height: none; transform: none; border-radius: 0; background: #17100a; color: #fff; }
+.ta-full .ta-sheet > header { padding-top: calc(10px + env(safe-area-inset-top, 0px)); border-bottom: 0; }
+.ta-full .ta-sheet > header h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-full .ta-sc { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.ta-stage { flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; touch-action: none; user-select: none; -webkit-user-select: none; cursor: zoom-in; }
+.ta-stage.ta-zoomed { cursor: grab; }
+/* 大小由 photo-view.ts 設定；白底給透明背景的圖(地鐵圖) */
+.ta-stage img { max-width: none; background: #fff; display: block; }
+.ta-stagehint { flex: none; text-align: center; font-size: 14px; color: #cbbca6; padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px)) !important; }

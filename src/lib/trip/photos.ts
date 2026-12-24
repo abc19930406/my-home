@@ -7,7 +7,7 @@ import { toast } from './sheet';
 import type { NoteFile } from './types';
 import { $, esc, icon } from './ui';
 
-// 縮圖列，點一下放大(actions.photo)
+// 縮圖列，點一下全螢幕看(photo-view.ts 的 actions.photo)
 export function thumbs(images: string[] | null | undefined): string {
   const urls = (images ?? []).map((url) => safeHttpUrl(url)).filter(Boolean);
   return urls.length
