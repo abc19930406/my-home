@@ -6,14 +6,19 @@ import { render, state } from './store';
 import { actions } from './ui';
 import { writeMark } from './write';
 
-const AWAY = 5 * 60 * 1000;
+const STALE = 5 * 60 * 1000;
+const TICK = 5 * 1000;
+const FROZEN = 30 * 1000; // 計時器停了這麼久，代表剛才在背景被凍結
+const TIMEOUT = 15 * 1000; // 剛回來時舊連線可能已斷但不回報，不可一直等
+const TRIES = 6; // 剛回來時網路常常還沒接上，隔幾秒再試
 
 // quiet 讀取：ready() 為 false 時不套用結果；讀取失敗時畫面維持原狀
 export type QuietLoad = (ready: () => boolean) => Promise<'ok' | 'failed' | 'skipped'>;
 
 export function initRefresh(load: QuietLoad) {
   const assets = assetsIn(document.documentElement.outerHTML);
-  let hiddenAt = 0;
+  let tries = 0;
+  let tickedAt = Date.now();
   let due = false; // 該更新但還沒更新(當時開著面板、正在寫入)
   let running = false;
 
@@ -26,6 +31,7 @@ export function initRefresh(load: QuietLoad) {
     }
   };
 
+  const away = () => document.hidden && !document.hasFocus();
   // 開著面板、批次選取、拖曳排序時不打斷
   const idle = () => !sheetOpen() && !state.selection && !document.querySelector('.ta-moving');
 
@@ -34,7 +40,12 @@ export function initRefresh(load: QuietLoad) {
     running = true;
     const mark = writeMark();
     try {
-      const [result, newer] = await Promise.all([load(() => allowed() && writeMark() === mark), newVersion()]);
+      let expired = false;
+      const timeout = new Promise<'failed'>((done) => setTimeout(() => ((expired = true), done('failed')), TIMEOUT));
+      const [result, newer] = await Promise.all([
+        Promise.race([load(() => !expired && allowed() && writeMark() === mark), timeout]),
+        newVersion(),
+      ]);
       if (newer && allowed() && writeMark() === mark) window.location.reload();
       return result;
     } finally {
@@ -43,22 +54,34 @@ export function initRefresh(load: QuietLoad) {
   }
 
   async function auto() {
-    if (!due || running || document.hidden || state.phase !== 'ready' || !idle()) return;
-    if ((await run(idle)) === 'ok') due = false;
+    if (!due || running || away() || state.phase !== 'ready' || !idle()) return;
+    const result = await run(idle);
+    if (result === 'ok' || (result === 'failed' && --tries <= 0)) due = false;
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      hiddenAt = Date.now();
-      return;
+  // 回到畫面：看資料放了多久，不看「何時離開」。手機從主畫面開啟時，離開的事件可能等回來才送達，甚至沒有
+  function back() {
+    if (away()) return;
+    if (Date.now() - state.loadedAt > STALE) {
+      due = true;
+      tries = TRIES;
     }
-    if (hiddenAt && Date.now() - hiddenAt > AWAY) due = true;
     void auto();
-  });
+  }
+
+  document.addEventListener('visibilitychange', back);
+  window.addEventListener('pageshow', back);
+  window.addEventListener('focus', back);
+  window.setInterval(() => {
+    const frozen = Date.now() - tickedAt > FROZEN;
+    tickedAt = Date.now();
+    if (frozen) back();
+    else void auto();
+  }, TICK);
   onSheetsClosed(() => void auto());
 
   actions.refresh = async (_value, el) => {
-    if (running) return;
+    if (running) return toast('正在更新，請稍等');
     el.setAttribute('disabled', '');
     const note = el.querySelector('small');
     if (note) note.textContent = '更新中…';

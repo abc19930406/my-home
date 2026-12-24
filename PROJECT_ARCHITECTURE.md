@@ -273,7 +273,7 @@ if (!session) {
 - **模組**(`src/lib/trip/`):`app.ts` 進入點;`store.ts` 狀態、網址、快取;`data.ts` 是唯一的 Supabase 讀寫處,每個寫入核對受影響筆數;`spot-move.ts` 是搬到別趟與復原(批次列與編輯表單共用);`write.ts` 包裝寫入(離線擋下、失敗重讀);`sheet.ts` 所有面板、返回鍵、提示與復原;`area/geo/cluster/maps-url/permissions/spot-filter.ts` 是純函式,測試在 `tests/trip/`(`node --test "tests/trip/*.test.mjs"`)
 - **畫面**:字串樣板 + `escapeHtml`,點擊用 `data-a` 委派。新增動作就在 `actions` 登記
 - **下拉刷新**:根元素加 `data-no-ptr`,`Layout.astro` 的下拉刷新會略過
-- **重新整理**(2026-12-24):`refresh.ts`。離開超過 5 分鐘再回來自動重讀資料,「更多」最上面有手動按鈕;失敗時畫面維持原狀。開著面板、批次選取、拖曳時不套用,面板關閉後再補;讀取期間有寫入(`writeMark` 改變)就丟掉那次結果,所以**寫入一律要走 `runWrite`**。每次同時抓 `/trip` 的 HTML 比對 `/_astro/` 檔名,有新版才整頁重新載入
+- **重新整理**(2026-12-24):`refresh.ts`。回到畫面時資料已超過 5 分鐘沒更新就自動重讀(看 `state.loadedAt`,**不可改用離開事件計時**:手機從主畫面開啟時事件可能等回來才送達),「更多」最上面有手動按鈕;失敗時畫面維持原狀。開著面板、批次選取、拖曳時不套用,面板關閉後再補;讀取期間有寫入(`writeMark` 改變)就丟掉那次結果,所以**寫入一律要走 `runWrite`**。每次同時抓 `/trip` 的 HTML 比對 `/_astro/` 檔名,有新版才整頁重新載入
 - **快取**:`localStorage` 的 `trip-cache-v1` 只存公開內容(不存 `is_private`),登出清掉;讀不到伺服器時唯讀顯示
 - 每個檔案不超過 600 行
 - **行程頁**(第 3 階段):`view-plan.ts` 畫總覽與單日,`stop-actions.ts` 是每站與每天的寫入,`plan.ts` 是純函式(日期、路線分段、順路建議、排序)。排序先重讀該天再用一次 `upsert` 寫全部順序;天數對調與補號也用一次 `upsert`。`stop-drag.ts` 是拖曳(只有把手設 `touch-action:none`，放開才寫)，`day-pick.ts` 是加入景點與順路建議
