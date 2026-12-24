@@ -47,6 +47,13 @@ export const validEmail = (value: string) => /^\S+@\S+\.\S+$/.test(value);
 export const activeCategories = (rows: TripCategory[], tripId: string) =>
   new Set(rows.filter((r) => String(r.trip_id) === tripId).map((r) => r.category));
 
+// 這張圖改到 next 分類後，舊分類就沒有圖了的話回傳舊分類(引用它的行程和走法要跟著改)
+export function emptiedCategory(maps: { id: string; category: string }[], id: string, next: string): string | null {
+  const old = maps.find((m) => String(m.id) === id)?.category;
+  if (!old || old === next) return null;
+  return maps.some((m) => String(m.id) !== id && m.category === old) ? null : old;
+}
+
 // 存過的走法依「起點→終點」分組，只留兩端都在清單裡的
 export function routesByPair(routes: Route[], spotIds: Set<string>): { from: string; to: string; routes: Route[] }[] {
   const pairs = new Map<string, { from: string; to: string; routes: Route[] }>();

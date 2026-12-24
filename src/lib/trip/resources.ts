@@ -1,15 +1,19 @@
 // 優惠券與地鐵圖(全站共用；只有站長能增刪)，以及每趟行程要顯示哪些地鐵圖分類。
 import { safeHttpUrl } from '../escape-html';
+import { fileTypeOf } from '../photo-drop';
+import { updateRoute, uploadPhoto } from './data';
 import { deleteRow, insertRow, updateRow } from './data-more';
-import { activeCategories, imagesOf } from './more';
-import { photoField, photosHtml, thumbs } from './photos';
+import { removeSubwayFiles, subwayFileUrl, uploadSubwayFile } from './data-notes';
+import { activeCategories, emptiedCategory, imagesOf } from './more';
+import { fileField, fileRow, filesHtml, isImage, photoField, photosHtml, thumbs } from './photos';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { canEdit, render, state } from './store';
-import type { Coupon, SubwayMap, TripCategory } from './types';
+import type { Coupon, NoteFile, SubwayMap, TripCategory } from './types';
 import { $, actions, chip, empty, esc, externalLink, icon, linkify } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
 const FAILED = '<p class="ta-sub">讀取失敗，重新整理再試。</p>';
+const NOT_CLEAN = '但有文件沒刪掉';
 const isAdmin = () => state.identity.isAdmin;
 
 export const mapCategories = () =>
@@ -145,7 +149,7 @@ function subwayBody() {
               const [image, ...more] = imagesOf(m).map((url) => safeHttpUrl(url)).filter(Boolean);
               const link = safeHttpUrl(m.external_url);
               return `<figure>${image ? `<button type="button" data-a="photo" data-v="${esc(image)}" aria-label="放大 ${esc(m.title)}"><img src="${esc(image)}" alt="" loading="lazy"></button>` : ''}${thumbs(more)}
-<figcaption><span>${esc(m.title)}</span><span class="ta-acts">${link ? externalLink(link, '', icon('external-link')) : ''}${isAdmin() ? `<button type="button" data-a="map-delete" data-v="${esc(m.id)}" aria-label="刪除 ${esc(m.title)}">${icon('trash')}</button>` : ''}</span></figcaption></figure>`;
+<figcaption><span>${esc(m.title)}</span><span class="ta-acts">${link ? externalLink(link, '', icon('external-link')) : ''}${isAdmin() ? `<button type="button" data-a="map-edit" data-v="${esc(m.id)}" aria-label="修改 ${esc(m.title)}">${icon('pencil')}</button><button type="button" data-a="map-delete" data-v="${esc(m.id)}" aria-label="刪除 ${esc(m.title)}">${icon('trash')}</button>` : ''}</span></figcaption>${(m.files ?? []).map((f) => fileRow(f, state.offline ? '' : subwayFileUrl(f.path), '沒有網路，打不開')).join('')}</figure>`;
             })
             .join('')}</div>`
       )
@@ -190,22 +194,65 @@ actions['map-cat'] = (category, el) => {
   }, el);
 };
 
-actions['map-new'] = () => {
+const mapById = (id: string) => state.data.resources?.maps.find((m) => String(m.id) === id) ?? null;
+
+// 圖片沿用原本的公開空間與 images 欄位，文件放 subway_files
+const uploadMapFile = async (file: File): Promise<NoteFile> => {
+  const type = fileTypeOf(file)!.type;
+  return type.startsWith('image/') ? { path: await uploadPhoto(file, 'travel_subway_maps'), name: file.name, type, size: file.size } : uploadSubwayFile(file);
+};
+
+async function saveMap(map: SubwayMap | null, row: Partial<SubwayMap> & { category: string }) {
+  const resources = state.data.resources!;
+  if (!map) return void resources.maps.push(await insertRow<SubwayMap>('travel_subway_maps', row));
+  const id = String(map.id);
+  const { category } = row;
+  // 舊分類沒有圖了：引用它的行程和走法改到新分類。先加新的再存圖，中途失敗重按一次可以接著做
+  const old = emptiedCategory(resources.maps, id, category);
+  const links = old ? resources.tripCategories.filter((c) => c.category === old) : [];
+  for (const { trip_id } of links) {
+    if (resources.tripCategories.some((c) => String(c.trip_id) === String(trip_id) && c.category === category)) continue;
+    resources.tripCategories.push(await insertRow<TripCategory>('trip_subway_categories', { trip_id, category }));
+  }
+  for (const route of old ? state.data.routes.filter((r) => r.subway_map_category === old) : [])
+    Object.assign(route, await updateRoute(route.id, { subway_map_category: category }));
+  const saved = await updateRow<SubwayMap>('travel_subway_maps', id, row);
+  resources.maps = resources.maps.map((m) => (String(m.id) === id ? saved : m));
+  if (old && shown?.only === old) shown.only = category;
+  // 圖已經存好；沒移掉的舊分類底下沒有圖，畫面上看不到，所以失敗也不算沒存成
+  for (const link of links) {
+    try {
+      await deleteRow('trip_subway_categories', link.id);
+      resources.tripCategories = resources.tripCategories.filter((c) => c.id !== link.id);
+    } catch (err) {
+      console.warn('舊分類沒有移掉：', err);
+    }
+  }
+}
+
+function openMapForm(map: SubwayMap | null) {
   if (!isAdmin() || offlineBlocked()) return;
   let dirty = false;
-  const photo = photoField([], () => (dirty = true));
+  const before = map?.files ?? [];
+  const attached: NoteFile[] = [...imagesOf(map).map((path) => ({ path, name: '圖片', type: 'image/*', size: 0 })), ...before];
+  const files = fileField(attached, uploadMapFile, (path) => path, () => (dirty = true));
   openSheet({
     dirty: () => dirty,
-    closed: photo.release,
+    closed: () => {
+      files.release();
+      // 上傳了卻沒存成的文件不留在空間裡(圖片沿用原本做法，不清)
+      const used = new Set((state.data.resources?.maps ?? []).flatMap((m) => (m.files ?? []).map((f) => f.path)));
+      void removeSubwayFiles(files.uploaded().filter((p) => !/^https?:/i.test(p) && !used.has(p)));
+    },
     view: () => ({
-      title: '上傳地鐵圖',
-      body: `${textField('ta-m-title', '名稱（必填）', '')}
-${textField('ta-m-cat', '分類（必填）', shown?.only, 'list="ta-m-cats" placeholder="例如 東京"')}<datalist id="ta-m-cats">${mapCategories().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-${textField('ta-m-link', '原始網址', '', 'type="url" inputmode="url"')}${photosHtml('圖片', '拍照或選照片')}`,
-      footer: '<button type="button" class="ta-main" data-role="save">上傳</button>',
+      title: map ? '修改地鐵圖' : '上傳地鐵圖',
+      body: `${textField('ta-m-title', '名稱（必填）', map?.title)}
+${textField('ta-m-cat', '分類（必填）', map ? map.category : shown?.only, 'list="ta-m-cats" placeholder="例如 東京"')}<datalist id="ta-m-cats">${mapCategories().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+${textField('ta-m-link', '原始網址', map?.external_url, 'type="url" inputmode="url"')}${filesHtml}<p class="ta-sub">地鐵圖和文件所有人都看得到，有個資的檔案請放注意事項。</p>`,
+      footer: `<button type="button" class="ta-main" data-role="save">${map ? '儲存' : '上傳'}</button>`,
     }),
     mount: (el) => {
-      photo.mount(el);
+      files.mount(el);
       el.addEventListener('input', () => (dirty = true));
       $('[data-role="save"]', el)!.addEventListener('click', async (e) => {
         el.querySelectorAll('.ta-err').forEach((n) => n.remove());
@@ -215,29 +262,45 @@ ${textField('ta-m-link', '原始網址', '', 'type="url" inputmode="url"')}${pho
         if (!title) return fieldError(el, 'ta-m-title', '請輸入名稱');
         if (!category) return fieldError(el, 'ta-m-cat', '請輸入分類');
         if (link && !/^https?:\/\//i.test(link)) return fieldError(el, 'ta-m-link', '網址要以 http 開頭');
-        if (!photo.count()) return toast('請先選一張圖片');
-        const ok = await runWrite('上傳地鐵圖', async () => {
-          state.data.resources!.maps.push(await insertRow<SubwayMap>('travel_subway_maps', { title, category, external_url: link || null, ...(await photo.save('travel_subway_maps')) }));
+        if (!files.count()) return toast('請先放一張圖片或一個文件');
+        let gone: string[] = [];
+        const ok = await runWrite(map ? '儲存地鐵圖' : '上傳地鐵圖', async () => {
+          const all = await files.save();
+          const images = all.filter(isImage).map((f) => f.path);
+          const docs = all.filter((f) => !isImage(f));
+          await saveMap(map, { title, category, external_url: link || null, images, image_url: images[0] ?? null, files: docs });
+          gone = before.map((f) => f.path).filter((p) => !docs.some((f) => f.path === p));
         }, e.currentTarget as HTMLElement);
         if (!ok) return;
         if (el.isConnected) popSheet(1);
-        toast('地鐵圖上傳好了');
+        const clean = await removeSubwayFiles(gone);
+        const hidden = shown && !active().has(category) ? `，點上面的「${category}」就看得到` : '';
+        toast(`${map ? '地鐵圖改好了' : '地鐵圖上傳好了'}${clean ? hidden : `，${NOT_CLEAN}`}`);
       });
     },
   });
+}
+
+actions['map-new'] = () => openMapForm(null);
+actions['map-edit'] = (id) => {
+  const map = mapById(id);
+  if (map) openMapForm(map);
 };
 
 actions['map-delete'] = (id) => {
-  const map = state.data.resources?.maps.find((m) => String(m.id) === id);
+  const map = mapById(id);
   if (!map || !isAdmin() || offlineBlocked()) return;
+  const docs = (map.files ?? []).map((f) => f.path);
   confirmSheet({
     title: `刪除「${map.title}」？`,
-    message: '刪掉就找不回來了。',
+    message: `刪掉就找不回來了。${docs.length ? `${docs.length} 個文件會一起刪掉。` : ''}`,
     confirm: '刪除地鐵圖',
     run: () =>
       void runWrite('刪除地鐵圖', async () => {
         await deleteRow('travel_subway_maps', id);
         state.data.resources!.maps = state.data.resources!.maps.filter((m) => String(m.id) !== id);
-      }).then((ok) => ok && toast('刪除了一張地鐵圖')),
+      }).then(async (ok) => {
+        if (ok) toast((await removeSubwayFiles(docs)) ? '刪除了一張地鐵圖' : `地鐵圖刪掉了，${NOT_CLEAN}`);
+      }),
   });
 };

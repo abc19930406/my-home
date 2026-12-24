@@ -135,6 +135,7 @@ export interface SubwayMap {
   image_url?: string | null;
   images?: string[] | null;
   external_url?: string | null;
+  files?: NoteFile[] | null; // 文件，在公開空間 subway_files；圖片仍記在 images
 }
 
 export interface TripCategory {
@@ -149,7 +150,7 @@ export interface Resources {
   tripCategories: TripCategory[];
 }
 
-// 注意事項的附件，檔案在私人儲存空間 trip_files
+// 附件。注意事項的在私人空間 trip_files，地鐵圖的在公開空間 subway_files
 export interface NoteFile {
   path: string;
   name: string;

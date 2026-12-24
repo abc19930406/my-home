@@ -1,9 +1,9 @@
 // 行程的注意事項：一則一張卡片，可放文字、圖片、文件。每則可選「只給我和協作者看」(資料庫端由 trip_notes 的 RLS 把關)。
 import { insertRow, updateRow, deleteRow } from './data-more';
-import { removeNoteFiles, signNoteFiles, SIGNED_SECONDS } from './data-notes';
+import { removeNoteFiles, signNoteFiles, SIGNED_SECONDS, uploadNoteFile } from './data-notes';
 import { act } from './manage';
 import { reorder } from './more';
-import { filesHtml, fileField, thumbs } from './photos';
+import { fileField, fileRow, filesHtml, isImage, thumbs } from './photos';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { canEdit, render, state } from './store';
 import type { NoteFile, TripNote } from './types';
@@ -46,11 +46,6 @@ function sign(paths: string[]) {
 
 // ---- 清單 ----
 
-const isImage = (f: NoteFile) => f.type.startsWith('image/');
-const sizeText = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-export const fileIcon = (type: string) =>
-  type === 'application/pdf' ? 'file-type-pdf' : /sheet|excel/.test(type) ? 'table' : /presentation|powerpoint/.test(type) ? 'presentation' : 'file-text';
-
 function attachments(files: NoteFile[]) {
   if (!files.length) return '';
   if (state.offline) return '<p class="ta-sub">沒有網路，附件打不開。</p>';
@@ -59,14 +54,7 @@ function attachments(files: NoteFile[]) {
   const status = !waiting.length ? '' : `<p class="ta-sub">${waiting.some((f) => pending.has(f.path)) ? '圖片讀取中…' : '有圖片讀不到，關掉再打開試試。'}</p>`;
   const rows = files
     .filter((f) => !isImage(f))
-    .map((f) => {
-      const url = urlOf(f.path);
-      const inner = `${icon(fileIcon(f.type))}<span>${esc(f.name)}<small>${url ? sizeText(f.size) : pending.has(f.path) ? '讀取中…' : '讀不到，關掉再打開試試'}</small></span>`;
-      // PDF 與文字檔直接在瀏覽器看，其他格式下載時用原本的檔名
-      const inline = f.type === 'application/pdf' || f.type === 'text/plain';
-      const href = inline ? url : `${url}&download=${encodeURIComponent(f.name)}`;
-      return url ? `<a class="ta-file" data-path="${esc(f.path)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : `<div class="ta-file">${inner}</div>`;
-    })
+    .map((f) => fileRow(f, urlOf(f.path), pending.has(f.path) ? '讀取中…' : '讀不到，關掉再打開試試'))
     .join('');
   return thumbs(images.map((f) => urlOf(f.path))) + status + rows;
 }
@@ -119,7 +107,7 @@ function openNoteForm(note: TripNote | null) {
   const tripId = String(note?.trip_id ?? state.tripId ?? '');
   if (!tripId || !canEdit() || offlineBlocked()) return;
   let dirty = false;
-  const files = fileField(note?.files ?? [], tripId, (path) => urlOf(path), fileIcon, () => (dirty = true));
+  const files = fileField(note?.files ?? [], (file) => uploadNoteFile(tripId, file), urlOf, () => (dirty = true));
   openSheet({
     dirty: () => dirty,
     closed: () => {

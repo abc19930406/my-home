@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeCategories, assetsIn, categoryIds, hasNewAssets, imagesOf, updatedText, reorder, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
+import { activeCategories, assetsIn, categoryIds, emptiedCategory, hasNewAssets, imagesOf, updatedText, reorder, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
 
 const trips = [
   { id: 'a', name: '泰國', country_id: 'th' },
@@ -75,4 +75,12 @@ test('全部照片：舊資料只有封面、舊版改過封面或移除時以�
   assert.deepEqual(imagesOf({ image_url: 'a', images: ['a', 'b'] }), ['a', 'b']);
   assert.deepEqual(imagesOf({ image_url: 'c', images: ['a', 'b'] }), ['c']);
   assert.deepEqual(imagesOf({ image_url: null, images: ['a'] }), []);
+});
+
+test('emptiedCategory：舊分類還有別的圖、沒改分類時不動引用', () => {
+  const maps = [{ id: 1, category: '東京' }, { id: 2, category: '大阪' }, { id: 3, category: '大阪' }];
+  assert.equal(emptiedCategory(maps, '1', '關東'), '東京');
+  assert.equal(emptiedCategory(maps, '2', '關西'), null);
+  assert.equal(emptiedCategory(maps, '1', '東京'), null);
+  assert.equal(emptiedCategory(maps, '9', '東京'), null);
 });

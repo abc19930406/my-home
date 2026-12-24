@@ -313,7 +313,9 @@ a.ta-file:hover { background: var(--oak-soft); }
 .ta-maps .ta-photos { gap: 6px; margin: 6px 0 0; }
 .ta-maps .ta-photos > * { width: 52px; height: 52px; }
 .ta-maps img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.ta-maps figcaption { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 14px; overflow-wrap: anywhere; }
+.ta-maps figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 4px; margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.ta-maps figcaption > .ta-acts { margin-left: auto; }
+.ta-maps .ta-file { margin-top: 6px; }
 .ta-app .ta-acts > a { width: 40px; height: 44px; display: grid; place-items: center; color: var(--mute); }
 
 .ta-line { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid var(--line) !important; }

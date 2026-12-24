@@ -285,14 +285,14 @@ if (!session) {
 - **收藏的離線備存**:`trip-cache-v1` 內的收藏只留自己的 `wishlist_items`,朋友的名字與想買不存。網站沒有 Service Worker,沒網路時無法重新打開網頁
 - **刪除品項**:資料庫會連帶刪掉該品項的 `wishlist_items`(外鍵 CASCADE),Storage 的照片檔不會一起刪
 - **更多**(第 5 階段):`view-more.ts` 清單(沒內容又不能改的項目不顯示),`trip-settings.ts` 行程設定／協作者,`trip-delete.ts` 刪除行程(「一起刪除」時先刪行程再刪景點),`data-more.ts` 讀寫,`more.ts` 純函式
-- **優惠券與地鐵圖**:`resources.ts`;公開內容,和其他資料一起讀進 `Data.resources` 並存離線快取,讀失敗只影響這兩項。能編輯行程的人點分類會寫進 `trip_subway_categories`,其他人只是暫時篩選
+- **優惠券與地鐵圖**:`resources.ts`;公開內容,和其他資料一起讀進 `Data.resources` 並存離線快取,讀失敗只影響這兩項。能編輯行程的人點分類會寫進 `trip_subway_categories`,其他人只是暫時篩選。地鐵圖可修改、可附文件(2026-12-24):圖片仍在 `travel_subway_maps` 空間與 `images` 欄位,文件在公開空間 `subway_files` 與 `files` 欄位(格式同注意事項附件);改分類後舊分類沒有圖時,`saveMap` 會把引用它的行程分類與走法一起改到新分類(判斷在 `more.ts` 的 `emptiedCategory`)
 - **整站管理**:`manage.ts`(國家、收藏協作者、景點類型、收藏分類、沒有歸屬的景點),只有站長看得到。有資料在用的國家／類型不給刪(送出前再向資料庫查一次)；分類可刪，收藏的 `category_id` 由資料庫清空
 - **AI 助手**:`ai.ts` 面板;登入憑證由 `trip.astro` 經 `app.setUser(user, token)` 傳入。`/api/ai-assistant` 回應的 `changed` 為真就重讀資料。開面板前先收掉其他面板
 - **地圖點地標新增**(2026-12-24):`map.ts` 只在景點分頁且可編輯時打開 `clickableIcons`,點到地標攔下 Google 預設視窗,交給 `place-card.ts`。查地點用 `spot-form.ts` 的 `fetchPlace`(與貼連結同一組欄位,每開一張卡片查一次);「加入這趟」直接存,不開表單
 - **多張照片欄位共用 `photos.ts`**(2026-12-24):景點與走法的表單用 `photosHtml`／`mountPhotos`(選了就上傳到 `travel_images`,按儲存才寫進資料),縮圖列用 `thumbs`。收藏、優惠券、地鐵圖用同檔的 `photoField`(按儲存才上傳,中途放棄不留檔案)
 - **收藏、優惠券、地鐵圖可放多張**(2026-12-24):全部照片存 `images`,`image_url` 固定是第一張(封面,`/trip-old` 也讀這欄)。讀取一律經 `more.ts` 的 `imagesOf`:舊資料沒有 `images`,或 `/trip-old` 改過 `image_url` 時,以 `image_url` 為準
 - **拖照片上傳 `src/lib/photo-drop.ts`**(全站共用,2026-12-24):`bindPhotoDrop(表單, input)` 把拖進來的檔案放進原本的 `<input type="file">` 再觸發 `change`,上傳與檢查沿用各頁自己的處理。框框要有 `data-photo-drop` 和 `data-photo-note`。擋下非圖片與 HEIC／TIFF;沒放在表單上時不讓瀏覽器打開檔案、離開頁面。`/trip`、`/posts`、`/notes` 使用中,往後新增照片欄位也用它
-- **注意事項 `notes.ts`**(2026-12-24):一則一列存在 `trip_notes`,每則可放文字、圖片、文件,`is_private` 預設 true。附件在私人 bucket `trip_files`(路徑「行程 id/隨機檔名」,`files` 欄位記路徑、檔名、格式、大小),讀寫在 `data-notes.ts`,網址是 1 小時的臨時網址,由 `notes.ts` 快取並提早換新。表單欄位是 `photos.ts` 的 `fileField`,格式檢查是 `photo-drop.ts` 的 `pickFiles`(格式清單要和 bucket 的 `allowed_mime_types` 一致)。刪除一則、移除附件、刪行程都會真的刪檔。離線快取只存公開的。`trips.note` 只剩 `/trip-old` 在用
+- **注意事項 `notes.ts`**(2026-12-24):一則一列存在 `trip_notes`,每則可放文字、圖片、文件,`is_private` 預設 true。附件在私人 bucket `trip_files`(路徑「行程 id/隨機檔名」,`files` 欄位記路徑、檔名、格式、大小),讀寫在 `data-notes.ts`,網址是 1 小時的臨時網址,由 `notes.ts` 快取並提早換新。表單欄位是 `photos.ts` 的 `fileField`,格式檢查是 `photo-drop.ts` 的 `pickFiles`(格式清單要和 bucket 的 `allowed_mime_types` 一致)。刪除一則、移除附件、刪行程都會真的刪檔。離線快取只存公開的。`trips.note` 只剩 `/trip-old` 在用。`fileField`、`fileRow` 與地鐵圖共用,上傳到哪裡由呼叫端傳入
 - **看圖 `photo-view.ts`**(2026-12-24):所有照片放大都走 `openPhoto()`(`data-a="photo"` 或 `item-photo`),全螢幕置中、兩指縮放、點一下放大、拖曳、滾輪。用 `openSheet` 的 `full` 選項，返回／ESC 沿用面板。縮放計算在 `photo-zoom.ts`(純函式，有測試)。圖片墊白底，透明背景的圖才看得清楚
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
@@ -329,7 +329,7 @@ if (!session) {
 | day_spots | 每天景點安排（關聯 trip_days + spots）；`is_done`＝到了(2026-12-23 新增欄位,畫面第 3 階段) |
 | trip_notes | 行程注意事項，一則一列（2026-12-24）；`files`＝附件清單，`is_private`＝只給站長與行程協作者 |
 | travel_coupons | 優惠券，全站共用（✅ UI 已上線）；`images`＝全部照片（2026-12-24） |
-| travel_subway_maps | 地鐵圖，全域分類庫（✅ 已調整，新增 category 欄位；trip_id 停用不刪，留待階段 9）；`images`＝全部照片（2026-12-24） |
+| travel_subway_maps | 地鐵圖，全域分類庫（✅ 已調整，新增 category 欄位；trip_id 停用不刪，留待階段 9）；`images`＝全部照片（2026-12-24）；`files`＝文件清單（2026-12-24） |
 | trip_subway_categories | ✅ 已上線，行程關聯地鐵圖分類 |
 | spot_transport_routes | ✅ 已上線，景點間交通方式（含行程模式內嵌區塊） |
 | trip_collaborators | ✅ 已上線，行程協作者權限（can_edit_wishlist、can_edit_itinerary 皆已在對應表 RLS 生效） |
@@ -376,6 +376,7 @@ if (!session) {
 - travel_coupons（PUBLIC）
 - trip_files（PRIVATE，2026-12-24，注意事項附件，單檔 20MB，見 /trip 架構「注意事項」）
 - travel_subway_maps（PUBLIC）
+- subway_files（PUBLIC，2026-12-24，地鐵圖的文件，單檔 20MB，只有站長能上傳與刪除）
 
 ### 短文照片私有化：post_media（2026-07-11 安全修復）
 - **原則**：照片存取權限跟隨所屬文章的 `visibility`，與任務 B 的文字保護同等級——public 文章的照片任何人可讀，friends 文章僅白名單朋友，private 僅管理員
