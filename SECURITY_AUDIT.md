@@ -214,6 +214,11 @@
 - 要還原：刪掉新政策，用原名稱與原條件(`for select to public`)重建。舊版 `/trip-old` 的「N 人想買」在朋友身份下只算得到自己
 - **放寬**(2026-12-24，使用者決定並執行 SQL)：`can_wishlist_item()` 讓白名單朋友可標限定任一趟行程的品項(原本要該趟的 `can_edit_wishlist`)。只影響 `wishlist_items` 的新增／修改，寫的仍限本人那一列；陌生帳號與訪客不變。確認：模擬無任何協作權限的朋友，限定品項 29 筆皆可標。要還原：白名單分支加回 `(select trip_id from public.japan_items where id = p_item_id) is null and`
 
+### 走法附圖片(2026-12-24)
+
+- `spot_transport_routes` 新增 `images`(`text[]`，使用者執行 SQL)。沒有 RLS 或儲存空間政策異動：整列的讀寫規則自動適用，牽涉不公開景點的走法由 `routes_hide_private` 整列擋掉；上傳 `travel_images` 沿用 `images_restrict_insert`(站長與行程協作者)
+- 已知限制：`travel_images` 是 PUBLIC，拿到完整網址的人打得開；兩站都公開的走法，訪客看得到圖片。已告知使用者不要放車票 QR code、訂位代號
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)

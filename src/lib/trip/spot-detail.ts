@@ -3,6 +3,7 @@ import { safeHttpUrl } from '../escape-html';
 import { deleteDaySpots, deleteDays, deleteSpots, insertDays, insertDaySpots, updateSpots } from './data';
 import { between, formatDistance, nearby } from './geo';
 import { directionsUrl, searchUrl } from './maps-url';
+import { thumbs } from './photos';
 import { closeSheets, confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { statusOf } from './spot-filter';
 import {
@@ -64,11 +65,6 @@ function detailView(id: string) {
     s.address ? `<button type="button" data-a="copy" data-v="${esc(id)}">${icon('map-pin')}<p>${esc(s.address)}</p>${icon('copy')}</button>` : '',
   ].join('');
 
-  const photos = (s.images ?? []).map(safeHttpUrl).filter(Boolean);
-  const gallery = photos.length
-    ? `<div class="ta-photos">${photos.map((url) => `<button type="button" data-a="photo" data-v="${esc(url)}" aria-label="放大照片"><img src="${esc(url)}" alt="" loading="lazy"></button>`).join('')}</div>`
-    : '';
-
   const current = statusOf(s) === 'want' ? 'want' : s.rating;
   const rating = edit
     ? `<p class="ta-lab">去過了嗎？</p><div class="ta-wrap">${RATINGS.map(([key, label]) => chip(label, 'rate', key, current === key)).join('')}</div>`
@@ -90,7 +86,7 @@ function detailView(id: string) {
     body: `<div class="ta-wrap ta-pills">${pills}</div>
 <div class="ta-quick">${externalLink(directionsUrl(s), 'ta-p', `${icon('navigation')}帶我去`)}${externalLink(searchUrl(s), '', `${icon('brand-google-maps')}Google 地圖`)}
 ${edit ? `<button type="button" data-a="schedule" data-v="${esc(id)}">${icon('calendar-plus')}排進某天</button>` : `<button type="button" data-a="copy" data-v="${esc(id)}">${icon('copy')}複製地址</button>`}</div>
-<div class="ta-facts">${facts}</div>${gallery}${rating}${nearbyHtml}`,
+<div class="ta-facts">${facts}</div>${thumbs(s.images)}${rating}${nearbyHtml}`,
     footer: edit
       ? `<button type="button" class="ta-ghost" data-a="delete-spot" data-v="${esc(id)}">${icon('trash')}刪除</button><button type="button" class="ta-ghost" data-a="edit-spot" data-v="${esc(id)}">${icon('pencil')}編輯</button>`
       : undefined,

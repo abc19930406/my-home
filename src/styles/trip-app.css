@@ -208,6 +208,7 @@
 .ta-routes { margin-top: 8px; border-top: 1px solid var(--line); }
 .ta-routes > div { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); align-items: start; }
 .ta-routes > div > .ti { color: var(--oak); font-size: 20px; margin-top: 2px; }
+.ta-routes > div > .ta-photos { grid-column: 2 / -1; margin: 0; }
 .ta-routes p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ta-routes a { color: var(--red); }
 .ta-segment { padding: 14px 0; border-bottom: 1px solid var(--line); }

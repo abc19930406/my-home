@@ -1,14 +1,14 @@
 // 新增／編輯景點表單：貼連結帶入、地圖長按帶入、照片、不公開開關(TRIP_REDESIGN_SPEC 4.8)。
-import { safeHttpUrl } from '../escape-html';
 import { extractMapsUrl, resolveUrls } from '../maps-link';
 import { findNearbyDuplicate, matchType } from '../spot-import';
-import { insertSpot, updateSpots, uploadPhoto, type SpotInput } from './data';
+import { insertSpot, updateSpots, type SpotInput } from './data';
 import type { LatLng } from './geo';
 import { loadGoogle, mapsKey, panTo } from './map';
+import { mountPhotos, photosHtml } from './photos';
 import { closeSheets, openSheet, popSheet, sheetOpen, toast } from './sheet';
 import { moveWithUndo } from './spot-move';
 import { canEdit, render, spotById, state, tripById, trips, upsertSpots } from './store';
-import { $, esc, icon } from './ui';
+import { $, esc } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
 export interface SpotDraft {
@@ -116,7 +116,6 @@ export function openSpotForm(options: { id?: string; prefill?: Partial<SpotDraft
   // 目前的座標對應的是哪個地址；手動改過地址才需要重新定位
   let located = draft.lat != null ? draft.address : '';
   let dirty = false;
-  let uploading = 0;
   let linkSeq = 0;
 
   const editableTrips = () => trips().filter((t) => state.identity.isAdmin || state.identity.editableTripIds.includes(String(t.id)));
@@ -141,8 +140,7 @@ export function openSpotForm(options: { id?: string; prefill?: Partial<SpotDraft
 ${tripSelect}
 <label class="ta-fld"><span>開放時間</span><input id="ta-f-hours" value="${esc(spot?.open_hours ?? '')}"></label>
 <label class="ta-fld"><span>價格</span><input id="ta-f-price" value="${esc(spot?.price ?? '')}"></label>
-<div class="ta-fld"><span>照片</span><div class="ta-photos" data-slot="photos"></div>
-<label class="ta-ghost ta-w">${icon('photo')}選照片<input id="ta-f-files" type="file" accept="image/*" multiple hidden></label></div></details>`;
+${photosHtml('照片')}</details>`;
 
   openSheet({
     view: () => ({
@@ -171,39 +169,7 @@ ${tripSelect}
         input.focus();
       };
 
-      const drawPhotos = () => {
-        $('[data-slot="photos"]', el)!.innerHTML = images
-          .map((url, i) => `<span><img src="${esc(safeHttpUrl(url))}" alt=""><button type="button" data-remove="${i}" aria-label="移除這張照片">${icon('x')}</button></span>`)
-          .join('');
-      };
-      drawPhotos();
-      $('[data-slot="photos"]', el)!.addEventListener('click', (e) => {
-        const button = (e.target as Element).closest<HTMLElement>('[data-remove]');
-        if (!button) return;
-        images.splice(Number(button.dataset.remove), 1);
-        dirty = true;
-        drawPhotos();
-      });
-      field('files').addEventListener('change', async (e) => {
-        const input = e.target as HTMLInputElement;
-        const files = [...(input.files ?? [])];
-        input.value = '';
-        for (const file of files) {
-          uploading++;
-          save.disabled = true;
-          try {
-            images.push(await uploadPhoto(file));
-            dirty = true;
-            toast('照片上傳成功');
-          } catch (err: any) {
-            toast(`照片上傳失敗：${err.message}`);
-          } finally {
-            uploading--;
-            save.disabled = uploading > 0;
-          }
-          drawPhotos();
-        }
-      });
+      mountPhotos(el, images, save, () => (dirty = true));
 
       el.addEventListener('input', (e) => {
         if ((e.target as Element).id !== 'ta-f-link') dirty = true;

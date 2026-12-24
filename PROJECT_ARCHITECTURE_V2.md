@@ -117,6 +117,8 @@
 
 `spot_transport_routes` 表（✅ 已建立，2026-07-13）：`id`、`origin_spot_id`/`destination_spot_id`（皆 FK → `spots.id`，`ON DELETE CASCADE`，`CHECK` 不可相同）、`mode`（text NOT NULL）、`duration_minutes`（可空）、`cost`（text 可空，幣別格式自由）、`note`（可空）、`timetable_url`（可空）、`subway_map_category`（可空，對應 `travel_subway_maps.category`，非外鍵，僅字串比對）、`sort_order`、`created_at`。RLS：SELECT 開放；INSERT/UPDATE/DELETE 重用 `can_edit_trip((SELECT trip_id FROM spots WHERE id = origin_spot_id))`；INSERT/UPDATE 的 `WITH CHECK` 另加完整性——起點與終點的 `spots.trip_id` 必須相等，`trip_id` 為 NULL 的遺留景點因 NULL 比較特性（`NULL = NULL` 恆為 false）自然無法建立路線，屬預期行為。
 
+2026-12-24 新增欄位 `images`（`text[]`，可空，走法的圖片網址，檔案在 `travel_images`）；RLS 不變，整列規則自動適用
+
 > 2026-12-23 起 SELECT 不再完全開放：起點或終點是讀不到的不公開景點時，該路線一起讀不到。
 
 ### 3.3 資源 ✅ 已全部上線（2026-07-13，V2 階段 5 任務一、二）

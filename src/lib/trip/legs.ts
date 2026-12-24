@@ -5,6 +5,7 @@ import { between, formatDistance } from './geo';
 import { legUrl, segmentUrl, type TravelMode } from './maps-url';
 import { routesByPair } from './more';
 import { routeSegments } from './plan';
+import { mountPhotos, photosHtml, thumbs } from './photos';
 import { mapCategories } from './resources';
 import { openSheet, popSheet, toast } from './sheet';
 import { canEdit, routesBetween, spotById, spotsOf, state, stopsOf } from './store';
@@ -38,7 +39,7 @@ function routeHtml(r: Route, edit: boolean) {
   const acts = edit
     ? `<span class="ta-acts"><button type="button" data-a="route-edit" data-v="${esc(r.id)}" aria-label="修改這個走法">${icon('pencil')}</button><button type="button" data-a="route-delete" data-v="${esc(r.id)}" aria-label="刪除這個走法">${icon('trash')}</button></span>`
     : '<span></span>';
-  return `<div>${icon(modeIcon(r.mode))}<p><b>${esc(r.mode)}</b>${head ? `　${head}` : ''}${r.note ? `\n${linkify(r.note)}` : ''}${url ? `\n${externalLink(url, '', '時刻表')}` : ''}${r.subway_map_category ? `\n<button type="button" class="ta-link" data-a="subway" data-v="${esc(r.subway_map_category)}">${icon('map-2')} ${esc(r.subway_map_category)}地鐵圖</button>` : ''}</p>${acts}</div>`;
+  return `<div>${icon(modeIcon(r.mode))}<p><b>${esc(r.mode)}</b>${head ? `　${head}` : ''}${r.note ? `\n${linkify(r.note)}` : ''}${url ? `\n${externalLink(url, '', '時刻表')}` : ''}${r.subway_map_category ? `\n<button type="button" class="ta-link" data-a="subway" data-v="${esc(r.subway_map_category)}">${icon('map-2')} ${esc(r.subway_map_category)}地鐵圖</button>` : ''}</p>${acts}${thumbs(r.images)}</div>`;
 }
 
 function legView() {
@@ -119,6 +120,7 @@ function openRouteForm(route: Route | null) {
   const modes = route && !MODES.includes(route.mode) ? [route.mode, ...MODES] : MODES;
   const category = route?.subway_map_category ?? '';
   const categories = [...new Set([...mapCategories(), ...(category ? [category] : [])])];
+  const images = [...(route?.images ?? [])];
   let dirty = false;
   openSheet({
     dirty: () => dirty,
@@ -128,14 +130,17 @@ function openRouteForm(route: Route | null) {
 <div class="ta-two"><label class="ta-fld"><span>幾分鐘</span><input type="number" inputmode="numeric" min="0" max="1440" id="ta-r-min" value="${esc(route?.duration_minutes ?? '')}"></label>
 <label class="ta-fld"><span>費用</span><input type="text" id="ta-r-cost" value="${esc(route?.cost ?? '')}" placeholder="例如 ¥260" autocomplete="off"></label></div>
 <label class="ta-fld"><span>怎麼走</span><textarea id="ta-r-note" placeholder="在哪站上車、哪裡轉乘">${esc(route?.note ?? '')}</textarea></label>
+${photosHtml('圖片')}
 <label class="ta-fld"><span>時刻表網址</span><input type="url" id="ta-r-url" inputmode="url" value="${esc(route?.timetable_url ?? '')}" autocomplete="off"></label>
 ${categories.length ? `<label class="ta-fld"><span>對應地鐵圖分類</span><select id="ta-r-map"><option value="">不指定</option>${categories.map((c) => `<option${c === category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}`,
       footer: '<button type="button" class="ta-main" data-role="save">儲存</button>',
     }),
     mount: (el) => {
       const value = (id: string) => $<HTMLInputElement>(`#ta-r-${id}`, el)!.value.trim();
+      const save = $<HTMLButtonElement>('[data-role="save"]', el)!;
       el.addEventListener('input', () => (dirty = true));
-      $('[data-role="save"]', el)!.addEventListener('click', async (e) => {
+      mountPhotos(el, images, save, () => (dirty = true));
+      save.addEventListener('click', async () => {
         el.querySelectorAll('.ta-err').forEach((n) => n.remove());
         const url = value('url');
         if (url && !/^https?:\/\//i.test(url)) {
@@ -152,6 +157,7 @@ ${categories.length ? `<label class="ta-fld"><span>對應地鐵圖分類</span><
           cost: value('cost') || null,
           note: value('note') || null,
           timetable_url: url || null,
+          images,
         };
         const ok = await runWrite('儲存走法', async () => {
           if (route) {
@@ -161,7 +167,7 @@ ${categories.length ? `<label class="ta-fld"><span>對應地鐵圖分類</span><
             const next = Math.max(-1, ...routesBetween(from, to).map((r) => r.sort_order ?? 0)) + 1;
             state.data.routes.push(...(await insertRoutes([{ ...fields, origin_spot_id: from, destination_spot_id: to, sort_order: next }])));
           }
-        }, e.currentTarget as HTMLElement);
+        }, save);
         if (!ok) return;
         if (el.isConnected) popSheet(1);
         toast(route ? '走法改好了' : '走法記好了');

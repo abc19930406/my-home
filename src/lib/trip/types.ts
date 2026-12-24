@@ -82,6 +82,7 @@ export interface Route {
   note?: string | null;
   timetable_url?: string | null;
   subway_map_category?: string | null;
+  images?: string[] | null;
   sort_order?: number | null;
   created_at?: string | null;
 }
