@@ -34,6 +34,8 @@ let frame: HTMLElement[] = []; // 面板開著時設成 inert 的區塊
 let toastEl: HTMLElement;
 let toastTimer = 0;
 let undoAction: (() => void) | null = null;
+let sheetsClosed = () => {};
+export const onSheetsClosed = (fn: () => void) => (sheetsClosed = fn);
 
 // ---- 返回鍵 ----
 let sentinel = false; // 目前歷史紀錄最上層是不是「面板用」的那一筆
@@ -46,6 +48,7 @@ function syncHistory() {
   // 同一個動作裡「關掉再開」只算一次，避免歷史紀錄進進出出
   setTimeout(() => {
     syncQueued = false;
+    if (!stack.length) sheetsClosed();
     if (leaving) return;
     if (stack.length && !sentinel) {
       window.history.pushState({ taSheet: true }, '');

@@ -58,3 +58,16 @@ export function routesByPair(routes: Route[], spotIds: Set<string>): { from: str
   }
   return [...pairs.values()];
 }
+
+// ---- 重新整理 ----
+
+export function updatedText(at: number, now = Date.now()): string {
+  if (!at) return '重新讀取最新內容';
+  const d = new Date(at);
+  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return d.toDateString() === new Date(now).toDateString() ? `${time} 更新` : `${d.getMonth() + 1}/${d.getDate()} ${time} 更新`;
+}
+
+// 頁面用到的程式與樣式檔。檔名帶內容雜湊，出現沒看過的檔名就是網站有新版
+export const assetsIn = (html: string): string[] => [...new Set(html.match(/\/_astro\/[^"'\s>]+\.(?:js|css)/g) ?? [])];
+export const hasNewAssets = (current: string[], latest: string[]) => latest.some((x) => !current.includes(x));

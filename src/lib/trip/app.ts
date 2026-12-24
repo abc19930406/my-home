@@ -4,6 +4,7 @@ import { loadData, loadIdentity, useClient } from './data';
 import { initLogin } from './login';
 import { initMap } from './map';
 import { GUEST, resolveIdentity } from './permissions';
+import { initRefresh } from './refresh';
 import { closeSheets, hideToast, initSheets, refreshSheets, toast } from './sheet';
 import {
   applyUrl, clearCache, emptyData, readCache, readUrl, saveCache, setRenderer, setTrip, state, trip, tripById, writeUrl,
@@ -118,9 +119,11 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
   }
   setRenderer(render);
 
+  let loading = 0;
   async function load() {
     const seq = ++loadSeq;
     const current = user;
+    loading++;
     const [identity, data] = await Promise.all([
       loadIdentity(current, adminEmail).catch((err) => {
         console.warn('身份讀取失敗：', err);
@@ -133,7 +136,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
         console.warn('資料讀取失敗：', err);
         return null;
       }),
-    ]);
+    ]).finally(() => loading--);
     if (seq !== loadSeq) return;
 
     state.identity = identity;
@@ -153,11 +156,38 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
       } else if (!tripById(state.tripId)) {
         setTrip(initialSelection(state.data.trips, state.data.countries).tripId);
       }
-      if (data) saveCache();
+      if (data) {
+        state.loadedAt = Date.now();
+        saveCache();
+      }
     }
     render();
   }
   setReload(load);
+
+  initRefresh(async (ready) => {
+    if (loading || !started) return 'skipped';
+    const seq = loadSeq;
+    const current = user;
+    let identity, data;
+    try {
+      [identity, data] = await Promise.all([loadIdentity(current, adminEmail), loadData(!!current && current.email === adminEmail)]);
+    } catch (err) {
+      console.warn('更新失敗：', err);
+      return 'failed';
+    }
+    // 期間換了身份或有別的讀取，這份就不用了
+    if (seq !== loadSeq || !ready()) return 'skipped';
+    state.identity = identity;
+    // 收藏與優惠券單獨讀失敗時，保留畫面上原本的
+    state.data = { ...data, shelf: data.shelf ?? state.data.shelf, resources: data.resources ?? state.data.resources };
+    state.offline = false;
+    state.loadedAt = Date.now();
+    if (!tripById(state.tripId)) setTrip(initialSelection(state.data.trips, state.data.countries).tripId);
+    saveCache();
+    render();
+    return 'ok';
+  });
 
   root.addEventListener('click', (e) => {
     const el = (e.target as Element).closest<HTMLElement>('[data-a]');

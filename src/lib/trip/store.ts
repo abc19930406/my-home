@@ -17,6 +17,7 @@ export const state = {
   phase: 'loading' as 'loading' | 'ready' | 'failed',
   offline: false,
   data: emptyData(),
+  loadedAt: 0, // 上次從伺服器讀到資料的時間
   identity: GUEST as Identity,
   tab: 'spots' as Tab,
   tripId: null as string | null,

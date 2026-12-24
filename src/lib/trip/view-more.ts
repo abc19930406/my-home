@@ -1,6 +1,6 @@
 // 「更多」分頁(TRIP_REDESIGN_SPEC 4.11)：沒有內容又不能改的項目不顯示。
 import { orphanSpots } from './manage';
-import { routesByPair } from './more';
+import { routesByPair, updatedText } from './more';
 import { spotsOf, state, trip } from './store';
 import { esc, menu } from './ui';
 import type { Frame } from './view-spots';
@@ -20,6 +20,7 @@ export function renderMore(frame: Frame) {
   const count = (n: number) => (n ? `${n} 張` : '還沒加入');
   const orphans = orphanSpots().length;
   const sections = [
+    menu([['refresh', 'refresh', '重新整理', updatedText(state.loadedAt)]]),
     t
       ? section(esc(`${t.emoji || '🧳'} ${t.name}`), [
           (admin || !!note) && ['trip-note', 'notes', '注意事項', note ? esc(note.split('\n')[0]) : '簽證、保險、集合時間都可以放'],

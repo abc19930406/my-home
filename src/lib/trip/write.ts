@@ -3,6 +3,9 @@ import { render, saveCache, state } from './store';
 import { toast } from './sheet';
 
 let busy = false;
+let mark = 0;
+// 每次寫入開始與結束都會變；前後相同代表這段期間沒有寫入
+export const writeMark = () => mark;
 let reload: () => Promise<void> = async () => {};
 export const setReload = (fn: typeof reload) => (reload = fn);
 export const refresh = () => reload();
@@ -16,6 +19,7 @@ export const offlineBlocked = () => {
 export async function runWrite(what: string, job: () => Promise<void>, button?: HTMLElement | null): Promise<boolean> {
   if (offlineBlocked() || busy) return false;
   busy = true;
+  mark++;
   button?.setAttribute('disabled', '');
   try {
     await job();
@@ -30,6 +34,7 @@ export async function runWrite(what: string, job: () => Promise<void>, button?: 
     return false;
   } finally {
     busy = false;
+    mark++;
     button?.removeAttribute('disabled');
   }
 }

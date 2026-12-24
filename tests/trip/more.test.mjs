@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeCategories, categoryIds, reorder, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
+import { activeCategories, assetsIn, categoryIds, hasNewAssets, updatedText, reorder, deleteImpactText, moveChoices, routesByPair, validEmail } from '../../src/lib/trip/more.ts';
 
 const trips = [
   { id: 'a', name: '泰國', country_id: 'th' },
@@ -50,4 +50,20 @@ test('分類連同子分類', () => {
   const list = [{ id: 1, parent_id: null }, { id: 2, parent_id: 1 }, { id: 3, parent_id: null }];
   assert.deepEqual(categoryIds(list, '1'), ['1', '2']);
   assert.deepEqual(categoryIds(list, '2'), ['2']);
+});
+
+test('更新時間：今天只寫時間，其他天帶日期', () => {
+  const at = new Date(2026, 11, 24, 9, 5).getTime();
+  assert.equal(updatedText(at, new Date(2026, 11, 24, 23, 0).getTime()), '9:05 更新');
+  assert.equal(updatedText(at, new Date(2026, 11, 25, 0, 1).getTime()), '12/24 9:05 更新');
+  assert.equal(updatedText(0), '重新讀取最新內容');
+});
+
+test('網站新版：出現沒看過的檔名才算', () => {
+  const page = (js, css) => `<link rel="stylesheet" href="/_astro/${css}.css"><script type="module" src="/_astro/${js}.js"></script>`;
+  const now = [...assetsIn(page('a1', 'c1')), '/_astro/lazy.js'];
+  assert.deepEqual(assetsIn(page('a1', 'c1')), ['/_astro/c1.css', '/_astro/a1.js']);
+  assert.equal(hasNewAssets(now, assetsIn(page('a1', 'c1'))), false);
+  assert.equal(hasNewAssets(now, assetsIn(page('a2', 'c1'))), true);
+  assert.equal(hasNewAssets(now, assetsIn('<p>錯誤頁</p>')), false);
 });
