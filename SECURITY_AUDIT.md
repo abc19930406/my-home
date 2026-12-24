@@ -207,6 +207,11 @@
 - D 批:`/api/ai-assistant` 的驗證(Bearer token 比對站長 Email)、工具與權限不變,回應只多一個布林值 `changed`。AI 回覆在畫面上一律轉義後顯示
 - 外鍵刪除規則(2026-12-24 使用者查詢 `pg_constraint` 確認)：`spots`／`japan_items` → `trips` 清空；天數、協作者、出發日、地鐵圖分類 → `trips` 連動刪除；`spots` → 類型／子類型為 NO ACTION(在用即擋)；`japan_items.category_id` 清空、子分類連動刪除；`trips`／`japan_items` → `countries` RESTRICT；`country_collaborators` 連動刪除
 
+### 第 6 階段對調(2026-12-24)
+
+- `/trip` 換成新版，舊版移到 `/trip-old`(noindex，無入口連結，但知道網址就打得開)。兩頁用同一套 RLS，沒有新增寫入路徑、金鑰或 API 路由異動
+- **尚未收緊**：`wishlist_items` 目前唯一的 SELECT 政策是 `Authenticated users can read wishlist`(`auth.role() = 'authenticated'`，2026-12-24 使用者以 `pg_policies` 查得)，任何登入帳號仍讀得到所有人的紀錄。收緊的 SQL 待使用者執行
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)

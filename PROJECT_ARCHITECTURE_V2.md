@@ -334,7 +334,7 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 
 ## 八之二、介面改版(2026-12-23 起)
 
-本文件第二～五節描述的是現行 `/trip`。介面改版的規格在 `TRIP_REDESIGN_SPEC.md`,在新網址 `/trip-new` 分階段進行,完成前 `/trip` 照常使用。
+本文件第二～五節描述的是改版前的版本(現在的 `/trip-old`)。介面改版的規格在 `TRIP_REDESIGN_SPEC.md`,原在 `/trip-new` 分階段進行,2026-12-24 第 6 階段對調後即是 `/trip`。
 
 | 改版階段 | 內容 | 狀態 |
 |------|------|------|
@@ -344,7 +344,7 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 | 3 | 行程頁(總覽、單日、旅行中),分三批 | ✅ 2026-12-24 結案 |
 | 4 | 收藏頁(圖鑑、想買清單),分三批 | ✅ 2026-12-24 結案 |
 | 5 | 更多與 AI,分四批 | ✅ 已完成(2026-12-24) |
-| 6 | 對調 | 📋 未開始 |
+| 6 | 對調 | 🔨 進行中(頁面已對調;想買紀錄權限與驗收待完成) |
 
 ---
 

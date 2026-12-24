@@ -37,13 +37,14 @@
 
 - `is:inline` 與 `define:vars` 的 `<script>` **禁用 TypeScript 語法**:這類 script 不經過 Vite 打包器,型別標註、`as` 斷言會直接送進瀏覽器導致執行期語法錯誤。一般 `<script>`(非 `is:inline`、非 `define:vars`)會經 Vite/esbuild 打包,**可以**使用 TS 語法(型別標註、`as` 斷言皆可),專案內既有大量此類寫法且建置與執行皆正常,不要移除
 - Supabase 瀏覽器端載入(2026-07-16 正式改寫,取代舊版 CDN 動態注入規則,浸泡期已滿確認穩定):走 npm 匯入,`src/lib/supabase-browser.js` 的 `getSupabaseBrowserClient()` 為單例入口,各頁面/元件一律 `import { getSupabaseBrowserClient } from '.../lib/supabase-browser.js'` 取得 client,**不得**自行 `createClient()`;版本鎖定**確切版號** `@supabase/supabase-js@2.110.2`(`package.json`/`package-lock.json`,2026-07-11 由 CDN 浮動版號沿用至此,禁止浮動;升版屬依賴變更,須先問)
-- `/trip` 頁面採 Supabase 單一入口:只有 trip.astro 可呼叫 `createClient` / `getSession` / `onAuthStateChange`;TripPlanner.astro 與 JapanCollection.astro **絕不**自行呼叫,只透過 `auth-state-changed` 事件 + `window.__latestAuthState` 快照接收狀態
-- `window.__latestAuthState` 快照機制周邊的任何修改,必須完整貼出修改後程式碼供使用者肉眼確認(曾被格式化工具誤刪)
-- 多元件共存頁面:Modal/Toast 的 ID 與 CSS class 必須加 `japan-` / `travel-` 前綴隔離
+- `/trip`(2026-12-24 改版對調後的新版):只有 `src/pages/trip.astro` 呼叫 `getSession` / `onAuthStateChange`,經 `app.setUser()` 交給 `src/lib/trip/`;模組內**絕不**自行呼叫。不使用 `auth-state-changed` 與 `window.__latestAuthState`
+- `/trip-old`(舊版,退路)採 Supabase 單一入口:只有 trip-old.astro 可呼叫 `createClient` / `getSession` / `onAuthStateChange`;TripPlanner.astro 與 JapanCollection.astro **絕不**自行呼叫,只透過 `auth-state-changed` 事件 + `window.__latestAuthState` 快照接收狀態
+- `window.__latestAuthState` 快照機制(舊版 `/trip-old`)周邊的任何修改,必須完整貼出修改後程式碼供使用者肉眼確認(曾被格式化工具誤刪)
+- 多元件共存頁面(舊版):Modal/Toast 的 ID 與 CSS class 必須加 `japan-` / `travel-` 前綴隔離;新版 `/trip` 的 class 一律 `ta-` 前綴
 - 每個 Modal 的**所有**關閉路徑(按鈕、背景點擊、ESC)都必須清除 `body.modal-open`
 - 靜態頁面加 `export const prerender = true`;API 路由加 `export const prerender = false`
 - 日期一律本地時區;涉及相對時間以系統當前日期為準,不確定就問
-- `/japan` 與 `/travel` 已於 2026-07-13(V2 階段 9)正式退役:原網址在 `astro.config.mjs` 設定 301 redirect 導向 `/trip`,原始檔案封存於 `src/_archived/`(不刪除,保留至階段 9 收尾批次)。`src/_archived/` 內的檔案不得修改或復用;所有收藏與行程相關的 bug 修復和功能開發,一律只改 `/trip` 使用的 TripPlanner.astro 與 JapanCollection.astro
+- `/japan` 與 `/travel` 已於 2026-07-13(V2 階段 9)正式退役:原網址在 `astro.config.mjs` 設定 301 redirect 導向 `/trip`,原始檔案封存於 `src/_archived/`(不刪除,保留至階段 9 收尾批次)。`src/_archived/` 內的檔案不得修改或復用;所有收藏與行程相關的 bug 修復和功能開發,一律只改新版 `/trip` 的檔案(`src/pages/trip.astro`、`src/lib/trip/`、`src/components/trip/`、`src/styles/trip-app.css`;共用的 API 路由與工具照常修改)。舊版(`trip-old.astro`、TripPlanner.astro、JapanCollection.astro、AiAssistant.astro 及舊樣式)凍結不改,等另開任務刪除
 
 ## 文件維護規則
 

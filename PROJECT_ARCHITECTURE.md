@@ -48,8 +48,8 @@ my-home/
 │   │   ├── polaroid.astro       # 底片日記（prerender = true）
 │   │   ├── ledger.astro         # 記帳系統（prerender = true）
 │   │   ├── import.astro         # Google 地圖收藏整批匯入（管理員專用，prerender = true）
-│   │   ├── trip.astro           # 🆕 整合頁面（行程+收藏+AI），Supabase 單一入口
-│   │   ├── trip-new.astro       # 改版中的行程頁（prerender = true，noindex，無入口連結）
+│   │   ├── trip.astro           # 行程與收藏頁（改版後，prerender = true），單一 auth 入口
+│   │   ├── trip-old.astro       # 改版前的整合頁面（noindex，無入口連結，等刪除）
 │   │   └── api/
 │   │       ├── explore.ts       # 探索日本 Serverless（prerender = false）
 │   │       ├── exchange-rate.ts # 匯率 API（prerender = false）
@@ -59,20 +59,20 @@ my-home/
 │   │   ├── japan.astro          # 舊日本收藏頁，原網址已 301 導向 /trip
 │   │   └── travel.astro         # 舊旅行地圖頁，原網址已 301 導向 /trip
 │   ├── components/
-│   │   ├── TripPlanner.astro    # 行程地圖/每日行程元件（原從 travel.astro 搬移，被 trip.astro 引用）
-│   │   ├── JapanCollection.astro # 日本收藏元件（原從 japan.astro 搬移，被 trip.astro 引用）
-│   │   ├── AiAssistant.astro    # AI 助手對話 UI（被 trip.astro 引用，V2 階段 7）
-│   │   └── trip/TripApp.astro   # /trip-new 的骨架
-│   ├── lib/trip/                 # /trip-new 的全部邏輯（見下方「/trip-new 架構」）
+│   │   ├── TripPlanner.astro    # 行程地圖/每日行程元件（原從 travel.astro 搬移，被 trip-old.astro 引用）
+│   │   ├── JapanCollection.astro # 日本收藏元件（原從 japan.astro 搬移，被 trip-old.astro 引用）
+│   │   ├── AiAssistant.astro    # AI 助手對話 UI（被 trip-old.astro 引用，V2 階段 7）
+│   │   └── trip/TripApp.astro   # /trip 的骨架
+│   ├── lib/trip/                 # /trip 的全部邏輯（見下方「/trip 架構」）
 │   ├── layouts/
 │   │   └── Layout.astro         # 共用 Layout（含 Supabase CDN 注入）
 │   ├── styles/
 │   │   ├── japan.css            # .japan-modal-overlay 等 japan- 前綴 class
 │   │   ├── travel.css           # .travel-modal-overlay 等 travel- 前綴 class
-│   │   └── trip-app.css         # /trip-new 專用，class 一律 ta- 前綴
+│   │   └── trip-app.css         # /trip 專用，class 一律 ta- 前綴
 │   └── data/
 │       └── links.ts             # 首頁卡片資料
-├── astro.config.mjs             # 含 Vite plugin 移除 modulepreload + optimizeDeps exclude、/japan+/travel redirects
+├── astro.config.mjs             # 含 Vite plugin 移除 modulepreload + optimizeDeps exclude、/japan+/travel+/trip-new redirects
 ├── .env                         # 本地環境變數（git ignore）
 └── package.json
 ```
@@ -109,7 +109,7 @@ my-home/
 - **版本鎖定確切版號** `@supabase/supabase-js@2.110.2`（`package.json`/`package-lock.json`，2026-07-11 由 CDN 浮動版號沿用至此，禁止浮動）：
   - 曾因完全未鎖版號，CDN 抓取最新版時，OAuth 流程觸發 SDK 內部延遲載入子模組路徑錯誤解析，導致大量 404
   - 升版視同依賴變更（安全紅線），須經使用者同意並於升版後實測登入流程
-- 在 `/trip` 頁面（多元件共存），**不適用上述各自呼叫 `getSupabaseBrowserClient()` 的寫法**，請見下方「/trip 頁面 Supabase 單一入口架構」專章
+- 在 `/trip-old` 頁面（多元件共存），**不適用上述各自呼叫 `getSupabaseBrowserClient()` 的寫法**，請見下方「/trip-old 頁面 Supabase 單一入口架構」專章
 
 ### 資料量超過 1000 筆的讀取（2026-12-19）
 - Supabase 單次查詢最多回傳 1000 筆，超過的部分**不會報錯，只會消失**
@@ -155,7 +155,7 @@ await new Promise((resolve, reject) => {
 - CSS：`body.modal-open { overflow: hidden; }`（不加 position: fixed）
 - ⚠️ **每個 Modal 通常有多種關閉路徑**（關閉按鈕、背景點擊、ESC 鍵），新增 Modal 時務必確認**每一種**路徑都有執行 `classList.remove('modal-open')`。曾發生背景點擊監聽與 ESC 鍵監聽各自獨立維護一份 Modal 清單，新增 Modal 時只更新了其中一處，導致漏網的關閉路徑無法清除 `modal-open`，頁面卡死無法捲動（詳見 PROJECT_PROGRESS.md「衝突熱點稽核」記錄）
 
-### 多元件共存的 CSS/ID 隔離規則（重要，/trip 頁面適用）
+### 多元件共存的 CSS/ID 隔離規則（重要，/trip-old 頁面適用）
 - 當兩個元件（如 TripPlanner.astro 與 JapanCollection.astro）共存於同一頁面時，**務必為各自的 Modal/Toast 等 UI 元素加上獨立前綴**（如 `japan-`、`travel-`），避免 `getElementById` 或 CSS class 選擇器互相干擾
 - 案例：`japan.css` 與 `travel.css` 都定義了 `.modal-overlay`，但 display 屬性設定不同（一個用 `none`、一個用 `flex` 預設+opacity 切換），同時載入時互相覆蓋導致 Modal 顯示異常。已拆分為 `.japan-modal-overlay` 與 `.travel-modal-overlay` 兩個獨立 class
 - z-index 衝突：Google Maps 內部元件 z-index 可能高達百萬，若與其他 Modal 共存，建議用 `.map-wrapper { isolation: isolate; position: relative; z-index: 0 }` 隔離其 stacking context，而非搬移 DOM 結構（搬移容易產生新的截斷/定位問題）
@@ -210,7 +210,9 @@ if (!session) {
 
 ---
 
-## /trip 頁面 Supabase 單一入口架構（重要）
+## /trip-old 頁面 Supabase 單一入口架構（舊版，重要）
+
+> 2026-12-24 改版對調後，本節描述的是舊版 `/trip-old`：文中的 `trip.astro` 指現在的 `trip-old.astro`，`/trip` 指 `/trip-old`。新版見下方「/trip 架構」。
 
 `/trip` 頁面由 `trip.astro`（容器）+ `TripPlanner.astro`（行程元件）+ `JapanCollection.astro`（收藏元件）組成，三者共存於同一頁面。**Supabase 的初始化、登入狀態管理採單一入口模式**，避免重複初始化造成的各種問題（multiple instances 警告、OAuth 流程 404、Session 解析錯誤、Race Condition 導致 UI 狀態錯誤）。
 
@@ -263,11 +265,11 @@ if (!session) {
 - 資料庫與外部文字插入 HTML 前一律經 `escapeHtml()`,當連結用的網址經 `safeHttpUrl()`(皆在 `src/lib/escape-html.ts`)
 - 讀景點的伺服器端程式必須帶使用者的 token,不可使用會繞過 RLS 的金鑰
 
-## /trip-new 架構(2026-12-23,改版第 1 階段)
+## /trip 架構(2026-12-23 起建於 /trip-new,2026-12-24 接手 /trip)
 
-改版中的行程頁,第 6 階段才換到 `/trip`。和上面 `/trip` 的廣播機制無關,不使用 `auth-state-changed` 與 `window.__latestAuthState`。
+現行的行程與收藏頁;`/trip-new` 以 302 轉到這裡。和上面舊版的廣播機制無關,不使用 `auth-state-changed` 與 `window.__latestAuthState`。
 
-- **單一 auth 入口**:只有 `src/pages/trip-new.astro` 呼叫 `getSession()` / `onAuthStateChange()`,把使用者交給 `startApp().setUser()`;回呼內用 `setTimeout` 延後查詢,避免卡住 supabase-js
+- **單一 auth 入口**:只有 `src/pages/trip.astro` 呼叫 `getSession()` / `onAuthStateChange()`,把使用者交給 `startApp().setUser()`;回呼內用 `setTimeout` 延後查詢,避免卡住 supabase-js
 - **模組**(`src/lib/trip/`):`app.ts` 進入點;`store.ts` 狀態、網址、快取;`data.ts` 是唯一的 Supabase 讀寫處,每個寫入核對受影響筆數;`spot-move.ts` 是搬到別趟與復原(批次列與編輯表單共用);`write.ts` 包裝寫入(離線擋下、失敗重讀);`sheet.ts` 所有面板、返回鍵、提示與復原;`area/geo/cluster/maps-url/permissions/spot-filter.ts` 是純函式,測試在 `tests/trip/`(`node --test "tests/trip/*.test.mjs"`)
 - **畫面**:字串樣板 + `escapeHtml`,點擊用 `data-a` 委派。新增動作就在 `actions` 登記
 - **下拉刷新**:根元素加 `data-no-ptr`,`Layout.astro` 的下拉刷新會略過
@@ -284,7 +286,7 @@ if (!session) {
 - **更多**(第 5 階段):`view-more.ts` 清單(沒內容又不能改的項目不顯示),`trip-settings.ts` 注意事項／行程設定／協作者,`trip-delete.ts` 刪除行程(「一起刪除」時先刪行程再刪景點),`data-more.ts` 讀寫,`more.ts` 純函式
 - **優惠券與地鐵圖**:`resources.ts`;公開內容,和其他資料一起讀進 `Data.resources` 並存離線快取,讀失敗只影響這兩項。能編輯行程的人點分類會寫進 `trip_subway_categories`,其他人只是暫時篩選
 - **整站管理**:`manage.ts`(國家、收藏協作者、景點類型、收藏分類、沒有歸屬的景點),只有站長看得到。有資料在用的國家／類型不給刪(送出前再向資料庫查一次)；分類可刪，收藏的 `category_id` 由資料庫清空
-- **AI 助手**:`ai.ts` 面板;登入憑證由 `trip-new.astro` 經 `app.setUser(user, token)` 傳入。`/api/ai-assistant` 回應的 `changed` 為真就重讀資料。開面板前先收掉其他面板
+- **AI 助手**:`ai.ts` 面板;登入憑證由 `trip.astro` 經 `app.setUser(user, token)` 傳入。`/api/ai-assistant` 回應的 `changed` 為真就重讀資料。開面板前先收掉其他面板
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱
@@ -427,7 +429,7 @@ if (!session) {
   2. 後端以 `supabase.auth.getUser(token)` 驗證身分，email 比對後端環境變數 `ADMIN_EMAIL`（不信任前端任何身分宣告），非管理員回 401
   3. 驗證通過才 POST 後端環境變數 `VERCEL_DEPLOY_HOOK` 的網址
 - **規則**：hook 網址**不得**再以任何形式進入前端（`PUBLIC_` 前綴環境變數、define:vars、window 全域皆禁止）
-- /trip 子元件（TripPlanner / JapanCollection）依單一入口規則不呼叫 `getSession`，token 改從 `window.__latestAuthState` 快照唯讀取得
+- /trip-old 子元件（TripPlanner / JapanCollection）依單一入口規則不呼叫 `getSession`，token 改從 `window.__latestAuthState` 快照唯讀取得
 
 ### Anthropic API（/trip AI 助手，2026-07-13 新增，V2 階段 7）
 - 後端 Serverless Function：src/pages/api/ai-assistant.ts，直接用原生 `fetch` 呼叫 `https://api.anthropic.com/v1/messages`（未安裝 `@anthropic-ai/sdk`）
@@ -487,7 +489,8 @@ if (!session) {
 | 記帳（/ledger） | 白底 | white |
 | 日本收藏（/japan） | 晨霧富士淡藍灰 | #E8EEF5 |
 | 旅行地圖（/travel） | 日系清新暖木 | #FDFCF8 |
-| /trip（整合頁面） | 沿用 travel + japan 既有風格（依分頁切換） | — |
+| /trip | 改版配色（見 `trip-app.css`） | — |
+| /trip-old（舊版） | 沿用 travel + japan 既有風格（依分頁切換） | — |
 
 ---
 
