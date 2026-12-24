@@ -58,7 +58,8 @@ function renderMap(mapui: HTMLElement, list: Spot[], info: SpotInfo) {
       color: colorOf(s),
       active: String(s.id) === state.currentId,
     })),
-    `spots:${state.tripId}`
+    `spots:${state.tripId}`,
+    canEdit()
   );
   const hint = hiddenChains
     ? `<button type="button" class="ta-maphint" data-a="chain">${hiddenChains} 間連鎖店沒標出來　<b>顯示</b></button>`

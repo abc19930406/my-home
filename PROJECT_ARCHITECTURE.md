@@ -287,6 +287,7 @@ if (!session) {
 - **優惠券與地鐵圖**:`resources.ts`;公開內容,和其他資料一起讀進 `Data.resources` 並存離線快取,讀失敗只影響這兩項。能編輯行程的人點分類會寫進 `trip_subway_categories`,其他人只是暫時篩選
 - **整站管理**:`manage.ts`(國家、收藏協作者、景點類型、收藏分類、沒有歸屬的景點),只有站長看得到。有資料在用的國家／類型不給刪(送出前再向資料庫查一次)；分類可刪，收藏的 `category_id` 由資料庫清空
 - **AI 助手**:`ai.ts` 面板;登入憑證由 `trip.astro` 經 `app.setUser(user, token)` 傳入。`/api/ai-assistant` 回應的 `changed` 為真就重讀資料。開面板前先收掉其他面板
+- **地圖點地標新增**(2026-12-24):`map.ts` 只在景點分頁且可編輯時打開 `clickableIcons`,點到地標攔下 Google 預設視窗,交給 `place-card.ts`。查地點用 `spot-form.ts` 的 `fetchPlace`(與貼連結同一組欄位,每開一張卡片查一次);「加入這趟」直接存,不開表單
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱

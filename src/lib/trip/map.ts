@@ -32,6 +32,7 @@ interface Handlers {
   open: (spotId: string) => void; // 行程頁點標記直接看詳情
   stack: (ids: string[]) => void;
   longPress: (point: LatLng) => void;
+  place: (placeId: string) => void; // 點了地圖上的地標
   notice: (message: string) => void;
 }
 
@@ -53,6 +54,8 @@ const drawn = new Map<string, { marker: any; look: string }>();
 let drawnZoom = -1;
 let viewKey = '';
 let pendingFit: LatLng[] | null = null;
+let pickable = false; // 地標能不能點(景點頁且可以編輯)
+let pressedAt = 0; // 上次長按觸發的時間
 let loading: Promise<void> | null = null;
 
 export function loadGoogle(): Promise<any> {
@@ -92,12 +95,18 @@ export async function initMap(el: HTMLElement, on: Handlers) {
       mapId: 'DEMO_MAP_ID',
       disableDefaultUI: true,
       gestureHandling: 'greedy',
-      clickableIcons: false,
+      clickableIcons: mode === 'spots' && pickable,
     });
   } catch (err: any) {
     el.innerHTML = `<p class="ta-mapfail">${err.message}</p>`;
     return;
   }
+  map.addListener('click', (e: any) => {
+    if (!e.placeId) return;
+    e.stop(); // 不要跳 Google 自己的小視窗
+    // 剛長按過就忽略，避免表單和資訊卡一起開
+    if (mode === 'spots' && pickable && Date.now() - pressedAt > 1000) handlers.place(e.placeId);
+  });
   map.addListener('idle', () => {
     if (map.getZoom() !== drawnZoom) draw();
   });
@@ -139,8 +148,10 @@ function fit(points: LatLng[]) {
 }
 
 // key 改變(換行程)時才重新決定視野；篩選、編輯都不移動地圖
-export function showMarkers(next: Marker[], key: string) {
+export function showMarkers(next: Marker[], key: string, canPick = false) {
   mode = 'spots';
+  pickable = canPick;
+  syncPicking();
   markers = next;
   planMarks = [];
   planLines = [];
@@ -155,6 +166,7 @@ export function showMarkers(next: Marker[], key: string) {
 // key 改變(換行程或換天)時才重新決定視野；排序、編輯都不移動地圖
 export function showPlan(marks: PlanMark[], routes: PlanLine[], key: string) {
   mode = 'plan';
+  syncPicking();
   markers = [];
   planMarks = marks;
   planLines = routes;
@@ -165,6 +177,8 @@ export function showPlan(marks: PlanMark[], routes: PlanLine[], key: string) {
   draw();
   drawLines();
 }
+
+const syncPicking = () => map?.setOptions({ clickableIcons: mode === 'spots' && pickable });
 
 export const fitAll = () => fit(mode === 'plan' ? planMarks : markers);
 export const zoomBy = (delta: number) => map?.setZoom(map.getZoom() + delta);
@@ -291,14 +305,13 @@ function drawLines() {
 function bindLongPress(el: HTMLElement) {
   let timer = 0;
   let start = { x: 0, y: 0 };
-  let fired = 0;
   const pointers = new Set<number>();
   const cancel = () => window.clearTimeout(timer);
 
   const fire = (x: number, y: number) => {
     if (mode !== 'spots') return; // 新增景點只在景點頁
-    if (Date.now() - fired < 1000) return; // Android 長按同時觸發 contextmenu
-    fired = Date.now();
+    if (Date.now() - pressedAt < 1000) return; // Android 長按同時觸發 contextmenu
+    pressedAt = Date.now();
     const rect = el.getBoundingClientRect();
     const zoom = map.getZoom();
     const center = map.getCenter();

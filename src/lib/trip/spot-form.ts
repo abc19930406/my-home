@@ -51,6 +51,30 @@ const subOptions = (typeId: string, selected: string) =>
   option('', '先不選', selected) +
   state.data.subtypes.filter((s) => !typeId || String(s.spot_type_id) === typeId).map((s) => option(String(s.id), `${s.emoji || ''} ${s.name}`.trim(), selected)).join('');
 
+// 用 place_id 查地點詳情；貼連結和地圖點地標共用，查的欄位一樣
+export async function fetchPlace(placeId: string): Promise<any> {
+  const maps = await loadGoogle();
+  const { Place } = await maps.importLibrary('places');
+  const place = new Place({ id: placeId, requestedLanguage: 'zh-TW' });
+  await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types'] });
+  if (!place.location) throw new Error('查不到這個地點的座標');
+  return place;
+}
+
+// 存過同一個地點、或附近有很像的景點時的提醒；沒有就回空字串
+export function duplicateNotice(draft: Pick<SpotDraft, 'name' | 'placeId' | 'lat' | 'lng'>): string {
+  const where = (tripId: unknown) => tripById(tripId)?.name ?? '未歸屬行程';
+  const same = state.data.spots.filter((s) => draft.placeId && s.place_id === draft.placeId);
+  if (same.length) {
+    const names = [...new Set(same.map((s) => `「${where(s.trip_id)}」`))].join('、');
+    return `已在${names}（${same[0].name}），仍可儲存`;
+  }
+  const near = draft.lat != null && draft.lng != null
+    ? findNearbyDuplicate({ name: draft.name, lat: draft.lat, lng: draft.lng }, state.data.spots)
+    : null;
+  return near ? `可能重複：「${near.spot.name}」在「${where(near.spot.trip_id)}」，相距 ${Math.round(near.meters)} 公尺，仍可儲存` : '';
+}
+
 async function geocode(request: { address: string } | { location: LatLng }): Promise<any | null> {
   const maps = await loadGoogle();
   const { Geocoder } = await maps.importLibrary('geocoding');
@@ -206,18 +230,7 @@ ${tripSelect}
         if (draft.isPrivate) privacy.setAttribute('aria-checked', 'true');
         dirty = true;
       };
-      const warnDuplicate = () => {
-        const where = (tripId: unknown) => tripById(tripId)?.name ?? '未歸屬行程';
-        const same = state.data.spots.filter((s) => draft.placeId && s.place_id === draft.placeId);
-        if (same.length) {
-          const names = [...new Set(same.map((s) => `「${where(s.trip_id)}」`))].join('、');
-          return say('notice', `已在${names}（${same[0].name}），仍可儲存`);
-        }
-        const near = draft.lat != null && draft.lng != null
-          ? findNearbyDuplicate({ name: draft.name, lat: draft.lat, lng: draft.lng }, state.data.spots)
-          : null;
-        say('notice', near ? `可能重複：「${near.spot.name}」在「${where(near.spot.trip_id)}」，相距 ${Math.round(near.meters)} 公尺，仍可儲存` : '');
-      };
+      const warnDuplicate = () => say('notice', duplicateNotice(draft));
 
       const applyLink = async (text: string) => {
         if (!text.trim()) return;
@@ -227,14 +240,11 @@ ${tripSelect}
         const stale = () => seq !== linkSeq || !el.isConnected;
         say('status', '查詢地點中…');
         try {
-          const maps = await loadGoogle();
+          await loadGoogle();
           const [placeId] = await resolveUrls([url], mapsKey);
           if (!placeId) throw new Error('認不出這個連結指向哪個地點');
-          const { Place } = await maps.importLibrary('places');
-          const place = new Place({ id: placeId, requestedLanguage: 'zh-TW' });
-          await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types'] });
+          const place = await fetchPlace(placeId);
           if (stale()) return;
-          if (!place.location) throw new Error('查不到這個地點的座標');
           // 存網址轉換回傳的 id(與 /import 相同)，不用 place.id
           fill(draftFromPlace(placeId, place));
           say('status', '已帶入，請確認內容後儲存');

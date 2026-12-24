@@ -12,6 +12,7 @@ import {
 import { initialSelection } from '../trip-order';
 import { openSpot } from './spot-detail';
 import { openSpotFormAt } from './spot-form';
+import { openPlaceCard } from './place-card';
 import './spot-bulk';
 import './item-form';
 import './item-sheet';
@@ -197,6 +198,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     open: (id) => actions.spot(id, document.body),
     stack: openStack,
     longPress: (point) => void openSpotFormAt(point),
+    place: (placeId) => void openPlaceCard(placeId),
     notice: (message) => toast(message),
   });
 
