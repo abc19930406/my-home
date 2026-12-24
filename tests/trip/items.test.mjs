@@ -62,7 +62,10 @@ test('收藏權限照規格第 7 章', () => {
 
   assert.equal(canWish(GUEST, general), false);
   assert.deepEqual([admin, friend, editor, shopper].map((i) => canWish(i, general)), [true, true, false, true]);
-  assert.deepEqual([admin, friend, editor, shopper].map((i) => canWish(i, ofTrip)), [true, false, true, true]);
+  // 朋友名單上的人，限定某趟行程的品項也能標；不在名單的行程協作者只限自己那趟
+  assert.deepEqual([admin, friend, editor, shopper].map((i) => canWish(i, ofTrip)), [true, true, true, true]);
+  assert.equal(canWish(editor, { ...ofTrip, trip_id: 't2' }), false);
+  assert.equal(canWish(who({}), ofTrip), false); // 登入了但不在名單
   assert.deepEqual([admin, friend, editor, shopper].map((i) => canAddItem(i, 'jp')), [true, false, false, true]);
   assert.equal(canAddItem(shopper, 'th'), false);
   assert.equal(canEditItem(shopper, ofTrip), true);

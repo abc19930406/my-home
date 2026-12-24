@@ -212,6 +212,7 @@
 - `/trip` 換成新版，舊版移到 `/trip-old`(noindex，無入口連結，但知道網址就打得開)。兩頁用同一套 RLS，沒有新增寫入路徑、金鑰或 API 路由異動
 - **已收緊**(2026-12-24，使用者執行 SQL)：`wishlist_items` 的 SELECT 政策由 `Authenticated users can read wishlist`(`auth.role() = 'authenticated'`)換成 `wishlist_items_select_own_or_admin`(`to authenticated`，`user_id = auth.uid() or public.is_admin()`)。INSERT／UPDATE／DELETE 政策不變。確認結果：全部 46 筆，模擬陌生帳號讀到 0 筆；訪客 0 筆；站長畫面仍看得到朋友的想買
 - 要還原：刪掉新政策，用原名稱與原條件(`for select to public`)重建。舊版 `/trip-old` 的「N 人想買」在朋友身份下只算得到自己
+- **放寬**(2026-12-24，使用者決定並執行 SQL)：`can_wishlist_item()` 讓白名單朋友可標限定任一趟行程的品項(原本要該趟的 `can_edit_wishlist`)。只影響 `wishlist_items` 的新增／修改，寫的仍限本人那一列；陌生帳號與訪客不變。確認：模擬無任何協作權限的朋友，限定品項 29 筆皆可標。要還原：白名單分支加回 `(select trip_id from public.japan_items where id = p_item_id) is null and`
 
 ---
 

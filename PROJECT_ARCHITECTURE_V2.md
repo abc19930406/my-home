@@ -263,6 +263,7 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
   - `wishlist_items`：INSERT 的 `WITH CHECK`、UPDATE 的 `USING`/`WITH CHECK` 改為 `auth.uid() = user_id AND can_wishlist_item(japan_item_id)`；**DELETE（`auth.uid() = user_id`）與 SELECT（`authenticated` 可讀）刻意不動**——就算權限被撤，本人永遠能收回自己標過的願望，不留下動不了的殘留；「N 人想買」統計依賴 SELECT 全開
   - 2026-12-24 更新：上一條的 SELECT 已收緊為本人或 `is_admin()`(改版第 6 階段)
   - 關閉的縫隙：修復前任何登入帳號（不限白名單）都能對任意品項寫入 `wishlist_items`，只檢查 `auth.uid()=user_id`，未檢查是否真的有權限操作該品項；一般收藏與行程收藏兩套授權機制（白名單 vs 協作者）完全獨立，互不影響
+  - 2026-12-24 更新(使用者決定)：`can_wishlist_item()` 的白名單分支拿掉「`trip_id IS NULL`」條件，朋友名單上的人(`is_friend()`)所有品項都能標。行程協作者(`can_edit_wishlist`)與國家協作者兩個分支不變；「可調整想買清單」現在只對不在名單上的人有作用。新版 `permissions.ts` 的 `canWish` 同步；舊版 `/trip-old` 凍結未改
   - **前端（`JapanCollection.astro`）**：新增 `canWishlistItem(item)` 判斷，邏輯與 SQL 函式一致；登入的白名單使用者另外查詢自己的 `trip_collaborators` 授權並快取（此元件自查一次，不與 `TripPlanner.astro` 共用，避免耦合）；願望清單 📌 圖示渲染條件為「有權限」或「已經標記過」任一為真（即使權限被撤，已標記的仍會顯示以便收回，但**不再顯示數量調整器**，避免點擊觸發 RLS 拒絕造成困惑）；不符合任一條件的品項完全不渲染 📌，沿用既有訪客看到的樣式，未發明新樣式
 - ✅ **Sandbox 模式已實作（2026-07-13，V2 階段 4 任務三）**：
   - `trip.astro`：AI 分頁的 Desktop 側欄圖示與 Mobile 選單項新增 `trip-admin-only` class（預設 `display: none`），與既有 `admin-home-link`（返回首頁連結）一起，僅管理員登入後才顯示
@@ -275,6 +276,7 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 - 沿用現有 `allowed_users` 白名單機制（不分行程的「一般收藏」願望清單）
 - 與 `trip_collaborators` 為兩套獨立機制，互不影響
 - ✅ 2026-07-13：`can_wishlist_item()` 函式已將此白名單判斷（`is_friend()`）與行程收藏的協作者判斷整合進同一個函式，但兩套機制的判斷條件本身仍完全獨立（品項 `trip_id` 決定走哪一套），互不影響
+- 2026-12-24 起上一條的「`trip_id` 決定走哪一套」不再成立：白名單不分品項一律放行，協作者授權是額外的放行條件
 
 ---
 

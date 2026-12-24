@@ -66,8 +66,8 @@ interface ItemOwner {
 
 export function canWish(identity: Identity, item: ItemOwner): boolean {
   if (!identity.userId) return false;
-  if (identity.isAdmin || identity.countryIds.includes(String(item.country_id))) return true;
-  return item.trip_id ? identity.wishTripIds.includes(String(item.trip_id)) : identity.allowed;
+  if (identity.isAdmin || identity.allowed || identity.countryIds.includes(String(item.country_id))) return true;
+  return !!item.trip_id && identity.wishTripIds.includes(String(item.trip_id));
 }
 
 export function canAddItem(identity: Identity, countryId: unknown): boolean {
