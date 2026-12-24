@@ -18,6 +18,7 @@ test('刪行程確認文字寫出景點的去向', () => {
   const base = { days: 5, stops: 8, spots: 3, items: 2 };
   assert.match(deleteImpactText({ ...base, target: '沖繩' }), /5 天、8 站.*2 樣收藏退回一般收藏。3 個景點搬到「沖繩」/);
   assert.match(deleteImpactText({ ...base, target: null }), /3 個景點會永久刪除/);
+  assert.match(deleteImpactText({ ...base, notes: 2, target: null }), /2 則注意事項和附件會永久刪除/);
   assert.doesNotMatch(deleteImpactText({ ...base, spots: 0, items: 0, target: null }), /景點|收藏/);
 });
 

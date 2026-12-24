@@ -2,7 +2,7 @@
 // RLS 擋下寫入時不會回傳錯誤、只會影響 0 筆，所以每個寫入都要核對受影響筆數。
 import { fetchAllRows } from '../fetch-all';
 import { resolveIdentity, GUEST, type Identity } from './permissions';
-import type { Data, DaySpot, Item, Resources, Route, Shelf, Spot, Trip, TripDay, Wish } from './types';
+import type { Data, DaySpot, Item, Resources, Route, Shelf, Spot, Trip, TripDay, TripNote, Wish } from './types';
 
 const PHOTO_BUCKET = 'travel_images';
 
@@ -19,7 +19,7 @@ async function all(table: string, orderBy = 'created_at'): Promise<any[]> {
 }
 
 export async function loadData(admin = false): Promise<Data> {
-  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources] = await Promise.all([
+  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes] = await Promise.all([
     all('countries', 'sort_order'),
     all('trips'),
     all('spot_types'),
@@ -31,8 +31,19 @@ export async function loadData(admin = false): Promise<Data> {
     loadSchedules(),
     loadShelf(admin),
     loadResources(),
+    loadNotes(),
   ]);
-  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources };
+  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes };
+}
+
+// 讀失敗只影響注意事項
+async function loadNotes(): Promise<TripNote[] | null> {
+  try {
+    return await all('trip_notes');
+  } catch (err) {
+    console.warn('注意事項讀取失敗：', err);
+    return null;
+  }
 }
 
 // 讀失敗只影響優惠券與地鐵圖

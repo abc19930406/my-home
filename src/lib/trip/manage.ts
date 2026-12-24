@@ -11,7 +11,7 @@ import { offlineBlocked, refresh, runWrite } from './write';
 const same = (a: unknown, b: unknown) => String(a) === String(b);
 const allowed = () => state.identity.isAdmin && !offlineBlocked();
 
-const act = (action: string, value: unknown, iconName: string, label: string, disabled = false) =>
+export const act = (action: string, value: unknown, iconName: string, label: string, disabled = false) =>
   `<button type="button" data-a="${action}" data-v="${esc(value)}" aria-label="${esc(label)}"${disabled ? ' disabled' : ''}>${icon(iconName)}</button>`;
 const line = (name: string, buttons: string, cls = '') => `<div class="ta-line ${cls}"><span>${name}</span><span class="ta-acts">${buttons}</span></div>`;
 const addButton = (action: string, label: string) => `<button type="button" class="ta-main" data-a="${action}">${icon('plus')}${label}</button>`;

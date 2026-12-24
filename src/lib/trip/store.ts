@@ -11,7 +11,7 @@ const TABS: Tab[] = ['plan', 'spots', 'items', 'more'];
 const CACHE_KEY = 'trip-cache-v1';
 const HUES = ['#3E6B8A', '#B5642B', '#87507B', '#4C7A5E', '#6F6459'];
 
-export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {}, shelf: null, resources: null });
+export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {}, shelf: null, resources: null, notes: null });
 
 export const state = {
   phase: 'loading' as 'loading' | 'ready' | 'failed',
@@ -197,7 +197,7 @@ export function saveCache() {
       wishes: state.data.shelf.wishes.filter((w) => w.user_id === state.identity.userId),
       friends: {},
     };
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {}, shelf }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {}, shelf, notes: state.data.notes?.filter((n) => !n.is_private) ?? null }));
   } catch {
     // 容量不足或瀏覽器禁用儲存時略過
   }

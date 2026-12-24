@@ -19,6 +19,7 @@ import './item-form';
 import './item-sheet';
 import './resources';
 import { setAccessToken } from './ai';
+import './notes';
 import './trip-delete';
 import './trip-settings';
 import './trip-switcher';

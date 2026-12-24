@@ -149,6 +149,24 @@ export interface Resources {
   tripCategories: TripCategory[];
 }
 
+// 注意事項的附件，檔案在私人儲存空間 trip_files
+export interface NoteFile {
+  path: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
+export interface TripNote {
+  id: string;
+  trip_id: string;
+  title: string;
+  body?: string | null;
+  files: NoteFile[];
+  is_private: boolean;
+  sort_order: number;
+}
+
 export interface Collaborator {
   id: string;
   trip_id: string;
@@ -168,6 +186,7 @@ export interface Shelf {
 export interface Data {
   shelf: Shelf | null; // null = 收藏沒讀到，只影響收藏分頁
   resources: Resources | null; // 優惠券與地鐵圖，都是公開內容；null = 沒讀到
+  notes: TripNote[] | null; // 注意事項，RLS 只給看得到的；null = 沒讀到
   countries: Country[];
   trips: Trip[];
   types: SpotType[];

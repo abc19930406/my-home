@@ -1,7 +1,8 @@
 // 「更多」分頁(TRIP_REDESIGN_SPEC 4.11)：沒有內容又不能改的項目不顯示。
+import { notesOf } from './notes';
 import { orphanSpots } from './manage';
 import { routesByPair, updatedText } from './more';
-import { spotsOf, state, trip } from './store';
+import { canEdit, spotsOf, state, trip } from './store';
 import { esc, menu } from './ui';
 import type { Frame } from './view-spots';
 
@@ -14,7 +15,7 @@ export function renderMore(frame: Frame) {
   const { identity } = state;
   const admin = identity.isAdmin;
   const t = trip();
-  const note = t?.note?.trim();
+  const notes = notesOf(t?.id).map((n) => n.title).join('、');
   const { resources } = state.data;
   const saved = t ? routesByPair(state.data.routes, new Set(spotsOf(t.id).map((s) => String(s.id)))).reduce((n, p) => n + p.routes.length, 0) : 0;
   const count = (n: number) => (n ? `${n} 張` : '還沒加入');
@@ -23,7 +24,7 @@ export function renderMore(frame: Frame) {
     menu([['refresh', 'refresh', '重新整理', updatedText(state.loadedAt)]]),
     t
       ? section(esc(`${t.emoji || '🧳'} ${t.name}`), [
-          (admin || !!note) && ['trip-note', 'notes', '注意事項', note ? esc(note.split('\n')[0]) : '簽證、保險、集合時間都可以放'],
+          (canEdit() || !!notes) && ['trip-note', 'notes', '注意事項', !state.data.notes ? '讀取失敗' : notes ? esc(notes) : '保險、機票、集合時間，可附圖片和文件'],
           ['transit', 'route', '交通方式', saved ? `存了 ${saved} 種走法` : '查兩個景點之間怎麼走'],
           (admin || !!resources?.coupons.length) && ['coupons', 'ticket', '優惠券', resources ? count(resources.coupons.length) : '讀取失敗'],
           (admin || !!resources?.maps.length) && ['subway', 'map-2', '地鐵圖', resources ? count(resources.maps.length) : '讀取失敗'],

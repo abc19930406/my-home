@@ -1,4 +1,4 @@
-// 注意事項、行程設定、協作者(只有站長能改，資料庫端由 trips／trip_collaborators 的 RLS 把關)。
+// 行程設定、協作者(只有站長能改，資料庫端由 trips／trip_collaborators 的 RLS 把關)。
 import { nextSortOrder } from '../trip-order';
 import { updateTrip, saveSchedule } from './data';
 import { deleteCollaborator, insertCollaborator, listCollaborators, updateCollaborator } from './data-more';
@@ -6,52 +6,11 @@ import { validEmail } from './more';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { render, setStartDate, startDateOf, state, tripById } from './store';
 import type { Collaborator } from './types';
-import { $, actions, esc, icon, linkify, menu } from './ui';
+import { $, actions, esc, icon, menu } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
 const field = (label: string, control: string, hint = '') =>
   `<label class="ta-fld"><span>${label}</span>${control}${hint ? `<small class="ta-sub">${hint}</small>` : ''}</label>`;
-
-actions['trip-note'] = () => {
-  const tripId = state.tripId;
-  openSheet({
-    live: true,
-    view: () => {
-      const t = tripById(tripId);
-      if (!t) return null;
-      return {
-        title: '注意事項',
-        body: t.note?.trim() ? `<p class="ta-note">${linkify(t.note)}</p>` : '<p class="ta-sub">還沒寫。簽證、保險、集合時間都可以放，所有人都看得到。</p>',
-        footer: state.identity.isAdmin ? `<button type="button" class="ta-main" data-a="note-edit">${icon('pencil')}修改</button>` : undefined,
-      };
-    },
-  });
-};
-
-actions['note-edit'] = () => {
-  const tripId = state.tripId;
-  const t = tripById(tripId);
-  if (!t || !tripId || !state.identity.isAdmin || offlineBlocked()) return;
-  let dirty = false;
-  openSheet({
-    dirty: () => dirty,
-    view: () => ({
-      title: '修改注意事項',
-      body: field('只有你能改，所有人都看得到', `<textarea id="ta-note" rows="8">${esc(t.note ?? '')}</textarea>`, '不要把住宿地址或訂房代號寫在這裡。'),
-      footer: '<button type="button" class="ta-main" data-role="save">儲存</button>',
-    }),
-    mount: (el) => {
-      el.addEventListener('input', () => (dirty = true));
-      $('[data-role="save"]', el)!.addEventListener('click', async (e) => {
-        const note = $<HTMLTextAreaElement>('#ta-note', el)!.value.trim() || null;
-        const ok = await runWrite('儲存注意事項', async () => void Object.assign(tripById(tripId)!, await updateTrip(tripId, { note })), e.currentTarget as HTMLElement);
-        if (!ok) return;
-        if (el.isConnected) popSheet(1);
-        toast('注意事項存好了');
-      });
-    },
-  });
-};
 
 // ---- 行程設定 ----
 
@@ -69,7 +28,6 @@ actions['trip-settings'] = () => {
 ${field('描述', `<textarea id="ta-t-desc" rows="2">${esc(t.description ?? '')}</textarea>`)}
 ${field('出發日', `<input type="date" id="ta-t-start" value="${esc(before)}">`, '只有你和這趟的協作者看得到')}
 ${field('國家', `<select id="ta-t-country">${state.data.countries.map((c) => `<option value="${esc(c.id)}"${String(c.id) === String(t.country_id) ? ' selected' : ''}>${esc(c.emoji || '')} ${esc(c.name)}</option>`).join('')}</select>`)}
-${field('注意事項', `<textarea id="ta-t-note" rows="4">${esc(t.note ?? '')}</textarea>`, '所有人都看得到，不要寫住宿地址或訂房代號')}
 ${menu([
   ['collaborators', 'users', '一起規劃的人', '誰可以改這一趟', tripId],
   ['trip-delete', 'trash', '刪除行程', '會先問景點要搬到哪裡', tripId],
@@ -94,7 +52,6 @@ ${menu([
           name,
           emoji: value('emoji') || '🧳',
           description: value('desc') || null,
-          note: value('note') || null,
           country_id: countryId,
           // 換國家時排到新國家的最後
           ...(moved ? { sort_order: nextSortOrder(state.data.trips, countryId) } : {}),

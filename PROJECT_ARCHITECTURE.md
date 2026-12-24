@@ -284,7 +284,7 @@ if (!session) {
 - **收藏**(第 4 階段):`items.ts` 是純函式(範圍、分類、想買數量),`view-items.ts` 圖鑑,`item-sheet.ts` 詳情,`item-form.ts` 表單,`item-actions.ts` 寫入(站長的想買寫 `japan_items`,其他人寫 `wishlist_items`),`buy-list.ts` 想買清單,`explore.ts` 探索日本。收藏資料放在 `Data.shelf`,讀失敗是 `null`、只影響收藏分頁。權限用 `permissions.ts` 的 `canWish`／`canAddItem`／`canEditItem`(對應資料庫的 `can_wishlist_item` 與 `japan_items` 寫入政策)
 - **收藏的離線備存**:`trip-cache-v1` 內的收藏只留自己的 `wishlist_items`,朋友的名字與想買不存。網站沒有 Service Worker,沒網路時無法重新打開網頁
 - **刪除品項**:資料庫會連帶刪掉該品項的 `wishlist_items`(外鍵 CASCADE),Storage 的照片檔不會一起刪
-- **更多**(第 5 階段):`view-more.ts` 清單(沒內容又不能改的項目不顯示),`trip-settings.ts` 注意事項／行程設定／協作者,`trip-delete.ts` 刪除行程(「一起刪除」時先刪行程再刪景點),`data-more.ts` 讀寫,`more.ts` 純函式
+- **更多**(第 5 階段):`view-more.ts` 清單(沒內容又不能改的項目不顯示),`trip-settings.ts` 行程設定／協作者,`trip-delete.ts` 刪除行程(「一起刪除」時先刪行程再刪景點),`data-more.ts` 讀寫,`more.ts` 純函式
 - **優惠券與地鐵圖**:`resources.ts`;公開內容,和其他資料一起讀進 `Data.resources` 並存離線快取,讀失敗只影響這兩項。能編輯行程的人點分類會寫進 `trip_subway_categories`,其他人只是暫時篩選
 - **整站管理**:`manage.ts`(國家、收藏協作者、景點類型、收藏分類、沒有歸屬的景點),只有站長看得到。有資料在用的國家／類型不給刪(送出前再向資料庫查一次)；分類可刪，收藏的 `category_id` 由資料庫清空
 - **AI 助手**:`ai.ts` 面板;登入憑證由 `trip.astro` 經 `app.setUser(user, token)` 傳入。`/api/ai-assistant` 回應的 `changed` 為真就重讀資料。開面板前先收掉其他面板
@@ -292,6 +292,7 @@ if (!session) {
 - **多張照片欄位共用 `photos.ts`**(2026-12-24):景點與走法的表單用 `photosHtml`／`mountPhotos`(選了就上傳到 `travel_images`,按儲存才寫進資料),縮圖列用 `thumbs`。收藏、優惠券、地鐵圖用同檔的 `photoField`(按儲存才上傳,中途放棄不留檔案)
 - **收藏、優惠券、地鐵圖可放多張**(2026-12-24):全部照片存 `images`,`image_url` 固定是第一張(封面,`/trip-old` 也讀這欄)。讀取一律經 `more.ts` 的 `imagesOf`:舊資料沒有 `images`,或 `/trip-old` 改過 `image_url` 時,以 `image_url` 為準
 - **拖照片上傳 `src/lib/photo-drop.ts`**(全站共用,2026-12-24):`bindPhotoDrop(表單, input)` 把拖進來的檔案放進原本的 `<input type="file">` 再觸發 `change`,上傳與檢查沿用各頁自己的處理。框框要有 `data-photo-drop` 和 `data-photo-note`。擋下非圖片與 HEIC／TIFF;沒放在表單上時不讓瀏覽器打開檔案、離開頁面。`/trip`、`/posts`、`/notes` 使用中,往後新增照片欄位也用它
+- **注意事項 `notes.ts`**(2026-12-24):一則一列存在 `trip_notes`,每則可放文字、圖片、文件,`is_private` 預設 true。附件在私人 bucket `trip_files`(路徑「行程 id/隨機檔名」,`files` 欄位記路徑、檔名、格式、大小),讀寫在 `data-notes.ts`,網址是 1 小時的臨時網址,由 `notes.ts` 快取並提早換新。表單欄位是 `photos.ts` 的 `fileField`,格式檢查是 `photo-drop.ts` 的 `pickFiles`(格式清單要和 bucket 的 `allowed_mime_types` 一致)。刪除一則、移除附件、刪行程都會真的刪檔。離線快取只存公開的。`trips.note` 只剩 `/trip-old` 在用
 - **改景點的所屬行程一律走 `move_spots`**,不可直接更新 `spots.trip_id`(會留下舊行程的安排和跨行程的走法)。復原要先搬回原行程,才能放回 `day_spots`(RLS 要求景點和那一天同一趟)
 
 ### 已知陷阱
@@ -325,6 +326,7 @@ if (!session) {
 | trip_days | 每日行程（關聯 trips） |
 | trip_schedule | 行程出發日(2026-12-23 新增),只有站長和該行程協作者可讀 |
 | day_spots | 每天景點安排（關聯 trip_days + spots）；`is_done`＝到了(2026-12-23 新增欄位,畫面第 3 階段) |
+| trip_notes | 行程注意事項，一則一列（2026-12-24）；`files`＝附件清單，`is_private`＝只給站長與行程協作者 |
 | travel_coupons | 優惠券，全站共用（✅ UI 已上線）；`images`＝全部照片（2026-12-24） |
 | travel_subway_maps | 地鐵圖，全域分類庫（✅ 已調整，新增 category 欄位；trip_id 停用不刪，留待階段 9）；`images`＝全部照片（2026-12-24） |
 | trip_subway_categories | ✅ 已上線，行程關聯地鐵圖分類 |
@@ -371,6 +373,7 @@ if (!session) {
   - `travel_images`/`post_images`（2026-12-23 起）：憑完整網址可開啟，但清單只有上傳者本人與站長讀得到
   - `travel_images`/`post_images`/`japan_images` 的寫入由 `images_restrict_*` 政策限制（覆蓋、刪除限站長）。**新增上傳功能或開放新身份上傳時，要同步改 `images_restrict_insert`，否則會被擋**
 - travel_coupons（PUBLIC）
+- trip_files（PRIVATE，2026-12-24，注意事項附件，單檔 20MB，見 /trip 架構「注意事項」）
 - travel_subway_maps（PUBLIC）
 
 ### 短文照片私有化：post_media（2026-07-11 安全修復）

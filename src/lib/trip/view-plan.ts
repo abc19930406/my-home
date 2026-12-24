@@ -3,11 +3,12 @@ import { nearbyHtml } from './day-pick';
 import { between, formatDistance, type LatLng } from './geo';
 import { modeIcon } from './legs';
 import { showPlan, type PlanLine, type PlanMark } from './map';
+import { notesOf } from './notes';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
 import { filterSpots, NO_FILTERS } from './spot-filter';
 import {
   areaOfSpot, canEdit, daysOf, emojiOf, kindName, render, routesBetween, spotById, spotInfo, spotsOf,
-  startDateOf, state, stopsOf, todayOf, trip,
+  startDateOf, state, stopsOf, todayOf,
 } from './store';
 import './start-date';
 import './stop-actions';
@@ -58,9 +59,9 @@ const mapClosed = () =>
   state.planMap ? '' : `<button type="button" class="ta-ghost ta-w ta-mapopen" data-a="fold-map">${icon('map')}打開地圖</button>`;
 
 function tripNote() {
-  const note = trip()?.note?.trim();
-  if (!note) return '';
-  return `<button type="button" class="ta-notebar" data-a="trip-note"><b>注意事項</b>　${esc(note.split('\n')[0])}</button>`;
+  const titles = notesOf(state.tripId).map((n) => n.title);
+  if (!titles.length) return '';
+  return `<button type="button" class="ta-notebar" data-a="trip-note"><b>注意事項</b>　${esc(titles.join('、'))}</button>`;
 }
 
 function noDays() {

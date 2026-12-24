@@ -17,6 +17,42 @@ export function pickPhotos(files: File[]): { photos: File[]; note: string } {
   return { photos: good, note: notes.join('；') };
 }
 
+// ---- 文件(注意事項的附件)。清單要和儲存空間 trip_files 的 allowed_mime_types 一致 ----
+
+const OFFICE = 'application/vnd.openxmlformats-officedocument.';
+const FILE_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+  pdf: 'application/pdf', txt: 'text/plain',
+  doc: 'application/msword', docx: `${OFFICE}wordprocessingml.document`,
+  xls: 'application/vnd.ms-excel', xlsx: `${OFFICE}spreadsheetml.sheet`,
+  ppt: 'application/vnd.ms-powerpoint', pptx: `${OFFICE}presentationml.presentation`,
+};
+export const FILE_ACCEPT = Object.keys(FILE_TYPES).map((ext) => `.${ext}`).join(',');
+export const MAX_FILE_MB = 20;
+
+// 有些系統不會告訴瀏覽器 Office 檔的格式，所以副檔名優先；沒有副檔名才看格式
+export function fileTypeOf(f: { name: string; type: string }): { ext: string; type: string } | null {
+  const ext = /\.([a-z0-9]+)$/i.exec(f.name)?.[1].toLowerCase() ?? '';
+  if (FILE_TYPES[ext]) return { ext, type: FILE_TYPES[ext] };
+  const known = ext ? undefined : Object.entries(FILE_TYPES).find(([, type]) => type === f.type);
+  return known ? { ext: known[0], type: known[1] } : null;
+}
+
+export function pickFiles(files: File[]): { photos: File[]; note: string } {
+  if (!files.length) return { photos: [], note: '讀不到這個檔案，請先存到電腦再拖進來' };
+  const tooBig = (f: File) => f.size > MAX_FILE_MB * 1024 * 1024;
+  const heic = files.filter(unreadable);
+  const others = files.filter((f) => !unreadable(f) && !fileTypeOf(f));
+  const big = files.filter((f) => fileTypeOf(f) && tooBig(f));
+  const emptyFiles = files.filter((f) => fileTypeOf(f) && !f.size);
+  const notes: string[] = [];
+  if (heic.length) notes.push(`${nameOf(heic)}沒有加入：HEIC、TIFF 格式很多瀏覽器打不開，請先轉成 JPG`);
+  if (others.length) notes.push(`${nameOf(others)}沒有加入：只能放圖片、PDF、Word、Excel、PowerPoint、純文字`);
+  if (big.length) notes.push(`${nameOf(big)}沒有加入：超過 ${MAX_FILE_MB}MB`);
+  if (emptyFiles.length) notes.push(`${nameOf(emptyFiles)}沒有加入：檔案是空的`);
+  return { photos: files.filter((f) => fileTypeOf(f) && f.size && !tooBig(f)), note: notes.join('；') };
+}
+
 let guarded = false;
 let fromPage = false; // 拖的是頁面上本來就有的圖(例如縮圖)，不是新照片
 
@@ -38,7 +74,7 @@ function guardPage() {
 }
 
 // form 的任何位置都能放；input 要在 data-photo-drop 的框框裡
-export function bindPhotoDrop(form: HTMLElement, input: HTMLInputElement) {
+export function bindPhotoDrop(form: HTMLElement, input: HTMLInputElement, pick = pickPhotos) {
   guardPage();
   const box = input.closest<HTMLElement>('[data-photo-drop]')!;
   const note = box.querySelector<HTMLElement>('[data-photo-note]')!;
@@ -63,7 +99,7 @@ export function bindPhotoDrop(form: HTMLElement, input: HTMLInputElement) {
     leave();
     if (!hasFiles(e) || fromPage) return;
     e.preventDefault();
-    const picked = pickPhotos([...e.dataTransfer!.files]);
+    const picked = pick([...e.dataTransfer!.files]);
     if (picked.photos.length) {
       const transfer = new DataTransfer();
       picked.photos.forEach((file) => transfer.items.add(file));

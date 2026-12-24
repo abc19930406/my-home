@@ -304,7 +304,8 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 | travel_subway_maps | 新增 `category`（text, NOT NULL）；改用 trip_subway_categories 記錄關聯，`trip_id` 已於 2026-07-16（階段 9 O3）確認無引用後 `DROP COLUMN` | ✅ 已完成（2026-07-13 新增欄位／2026-07-16 舊欄位刪除） |
 | spots | `trip_id` 外鍵刪除規則 `CASCADE` → `SET NULL`（配合刪除行程功能，比照 japan_items 設計） | ✅ 已完成（2026-07-13） |
 | japan_items、travel_coupons、travel_subway_maps | 新增 `images`（text[]，可空；`image_url` 保留為第一張） | ✅ 使用者已執行 SQL（2026-12-24） |
-| trips | 新增 `note`（text，可空）：行程注意事項 | ✅ 已完成（2026-09-25） |
+| trip_notes（新表）、`trip_files`（私人 bucket） | 注意事項改成一則一列，可附圖片與文件；新函式 `can_edit_trip_file`、`can_read_trip_file` | ✅ 使用者已執行 SQL（2026-12-24） |
+| trips | 新增 `note`（text，可空）：行程注意事項 | ✅ 已完成（2026-09-25）；`/trip` 自 2026-12-24 改用 `trip_notes`，此欄只剩 `/trip-old` 使用 |
 | day_spots | 新增 `arrival_time`（time，可空）、`stay_minutes`（int，可空）：景點抵達時間/預計停留 | ✅ 已完成（2026-09-25） |
 | trips | 新增 `sort_order`（int，同國家內順序）、`is_default`（boolean，部分唯一索引保證全站最多一筆） | ✅ 已完成（2026-12-23） |
 | spots | 新增 `is_private` boolean；restrictive SELECT 政策；住宿自動設為不公開的觸發器 | ✅ 已完成（2026-12-23） |

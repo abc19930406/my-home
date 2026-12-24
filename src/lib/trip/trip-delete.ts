@@ -1,10 +1,13 @@
 // 刪除行程：先決定景點的去向，再確認(TRIP_REDESIGN_SPEC 4.11)。
 import { initialSelection } from '../trip-order';
 import { deleteSpots, moveSpots } from './data';
-import { deleteTrip, spotIdsOfTrip } from './data-more';
+import { deleteTrip, listWhere, spotIdsOfTrip } from './data-more';
+import { removeNoteFiles } from './data-notes';
 import { deleteImpactText, moveChoices } from './more';
+import { notesOf } from './notes';
 import { closeSheets, confirmSheet, openSheet, toast } from './sheet';
 import { daysOf, removeSpots, setTrip, spotsOf, state, stopsOf, tripById, trips } from './store';
+import type { TripNote } from './types';
 import { $, actions, esc } from './ui';
 import { offlineBlocked, refresh, runWrite } from './write';
 
@@ -13,12 +16,15 @@ const DELETE = 'delete';
 async function remove(tripId: string, choice: string) {
   const ids = await spotIdsOfTrip(tripId);
   const target = choice === DELETE ? null : choice;
+  const files = (await listWhere<TripNote>('trip_notes', 'trip_id', tripId)).flatMap((n) => n.files.map((f) => f.path));
   if (target && ids.length) await moveSpots(ids, target);
   try {
     await deleteTrip(tripId);
   } catch (err: any) {
     throw new Error(target && ids.length ? `景點已搬走，但行程沒有刪掉（${err.message}）` : err.message);
   }
+  // 注意事項會跟著行程刪掉，附件要另外清
+  if (!(await removeNoteFiles(files))) console.warn('行程已刪除，注意事項的附件沒有刪乾淨');
   // 「一起刪除」先刪行程再刪景點：中途失敗時景點只是變成沒有歸屬，還救得回來
   if (!target) {
     try {
@@ -61,6 +67,7 @@ actions['trip-delete'] = (tripId) => {
             stops: days.reduce((n, d) => n + stopsOf(d.id).length, 0),
             spots: count,
             items: state.data.shelf?.items.filter((i) => String(i.trip_id) === tripId).length ?? 0,
+            notes: notesOf(tripId).length,
             target,
           }),
           confirm: '刪除行程',

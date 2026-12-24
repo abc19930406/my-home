@@ -1,8 +1,8 @@
 // 「更多」分頁用到的純函式。
-import type { Category, Country, Route, Trip, TripCategory } from './types';
+import type { Category, Route, Trip, TripCategory } from './types';
 
 // 和相鄰的一個對調後重新編號 0…n-1，只回傳序號有變的
-export function reorder(list: Country[], id: string, step: number): { id: string; sort_order: number }[] {
+export function reorder(list: { id: string; sort_order?: number | null }[], id: string, step: number): { id: string; sort_order: number }[] {
   const next = [...list];
   const from = next.findIndex((c) => String(c.id) === id);
   const to = from + step;
@@ -28,12 +28,14 @@ export interface DeleteImpact {
   stops: number;
   spots: number;
   items: number;
+  notes: number;
   target: string | null; // 景點搬到哪一趟；null = 一起刪除
 }
 
-export function deleteImpactText({ days, stops, spots, items, target }: DeleteImpact): string {
+export function deleteImpactText({ days, stops, spots, items, notes, target }: DeleteImpact): string {
   return [
     `這趟的 ${days} 天、${stops} 站安排、出發日、協作者與地鐵圖分類設定會一起刪掉，找不回來。`,
+    notes ? `${notes} 則注意事項和附件會永久刪除。` : '',
     items ? `${items} 樣收藏退回一般收藏。` : '',
     !spots ? '' : target ? `${spots} 個景點搬到「${target}」。` : `${spots} 個景點會永久刪除。`,
   ].join('');
