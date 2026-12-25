@@ -33,3 +33,5 @@ pnpm-debug.log*
 # 改版原型(含實際資料)與壓縮檔，repo 為公開，一律不入版控
 trip-prototype/
 trip-redesign*.zip
+zone-prototype/
+zone-feature*.zip
