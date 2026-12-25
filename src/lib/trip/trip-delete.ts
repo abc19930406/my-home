@@ -6,7 +6,7 @@ import { removeNoteFiles } from './data-notes';
 import { deleteImpactText, moveChoices } from './more';
 import { notesOf } from './notes';
 import { closeSheets, confirmSheet, openSheet, toast } from './sheet';
-import { daysOf, removeSpots, setTrip, spotsOf, state, stopsOf, tripById, trips } from './store';
+import { daysOf, removeSpots, setTrip, rowsOf, spotsOf, state, tripById, trips } from './store';
 import type { TripNote } from './types';
 import { $, actions, esc } from './ui';
 import { offlineBlocked, refresh, runWrite } from './write';
@@ -64,7 +64,7 @@ actions['trip-delete'] = (tripId) => {
           title: `刪除「${t.name}」？`,
           message: deleteImpactText({
             days: days.length,
-            stops: days.reduce((n, d) => n + stopsOf(d.id).length, 0),
+            stops: days.reduce((n, d) => n + rowsOf(d.id).length, 0),
             spots: count,
             items: state.data.shelf?.items.filter((i) => String(i.trip_id) === tripId).length ?? 0,
             notes: notesOf(tripId).length,

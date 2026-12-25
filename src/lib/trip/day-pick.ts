@@ -1,27 +1,27 @@
 // 把景點加進某一天：「加入景點」清單(依離最後一站的距離)與「順路還可以去」(TRIP_REDESIGN_SPEC 4.3)。
 import { deleteDaySpots, fetchDaySpots, insertDaySpots, saveDayOrder } from './data';
-import { between, formatDistance, type LatLng } from './geo';
+import { between, formatDistance } from './geo';
 import { fitAll } from './map';
 import { suggestNearby } from './plan';
 import { openSheet, toast } from './sheet';
 import { openSpotForm } from './spot-form';
 import { filterSpots, NO_FILTERS, statusOf } from './spot-filter';
 import {
-  areaOfSpot, asNewRows, daysOf, emojiOf, isChain, isLodging, nextIndex, removeDaySpots, spotById, spotInfo, spotsOf, state,
-  stopsOf, upsertDaySpots,
+  areaOfSpot, asNewRows, daysOf, emojiOf, isChain, isLodging, nextIndex, removeDaySpots, rowsOf, spotById, spotInfo, spotsOf, state,
+  stopOf, stopsOf, upsertDaySpots, zonesHere, type Stop,
 } from './store';
-import type { DaySpot, Spot, TripDay } from './types';
+import type { Spot, TripDay } from './types';
 import { $, actions, empty, esc, icon } from './ui';
 import { offlineBlocked, runWrite } from './write';
+import { spotPoint } from './zone';
 
 const SHOWN = 60;
 let pickDay = '';
 let query = '';
 
 const dayById = (id: string) => state.data.days.find((d) => String(d.id) === id) ?? null;
-export const place = (s: Spot | null): LatLng | null => (s && s.lat != null && s.lng != null ? { lat: Number(s.lat), lng: Number(s.lng) } : null);
-// 那一天最後一個有座標的站
-export const lastPlace = (stops: DaySpot[]) => [...stops].reverse().map((x) => spotById(x.spot_id)).find((s) => place(s)) ?? null;
+// 那一天最後一個有座標的站，商圈用中心
+export const lastStop = (dayId: unknown): Stop | null => rowsOf(dayId).reverse().map(stopOf).find((s) => s?.at) ?? null;
 
 const removeAdded = (ids: string[]) => async () => {
   await deleteDaySpots(ids);
@@ -36,7 +36,7 @@ export async function addStop(dayId: string, spotId: string, el?: HTMLElement): 
     added = rows.map((x) => String(x.id));
     state.data.daySpots.push(...rows);
   }, el);
-  if (ok) toast(`加為第 ${stopsOf(dayId).length} 站`, () => void runWrite('復原', removeAdded(added)));
+  if (ok) toast(`加為第 ${rowsOf(dayId).length} 站`, () => void runWrite('復原', removeAdded(added)));
   return ok;
 }
 
@@ -44,15 +44,15 @@ export async function addStop(dayId: string, spotId: string, el?: HTMLElement): 
 
 function pickList(day: TripDay) {
   const stops = stopsOf(day.id);
-  const last = lastPlace(stops);
-  const from = place(last);
+  const last = lastStop(day.id);
+  const from = last?.at ?? null;
   const all = spotsOf(state.tripId);
   const found = query.trim()
     ? filterSpots(all, { ...NO_FILTERS, q: query }, spotInfo())
     : all.filter((s) => statusOf(s) === 'want');
   const list = found
     .map((s) => {
-      const at = place(s);
+      const at = spotPoint(s);
       return { s, meters: from && at ? between(from, at) : null };
     })
     .sort((a, b) => (a.meters ?? Infinity) - (b.meters ?? Infinity));
@@ -84,13 +84,13 @@ export function openPick(dayId: string) {
   if (offlineBlocked()) return;
   pickDay = dayId;
   query = '';
-  const before = stopsOf(dayId).length;
+  const before = rowsOf(dayId).length;
   openSheet({
     live: true,
     side: true,
     // 原本不到兩站時，地圖還停在全部或單一站上；加完後顯示整天
     closed: () => {
-      if (before < 2 && stopsOf(dayId).length > before) fitAll();
+      if (before < 2 && rowsOf(dayId).length > before) fitAll();
     },
     view: () => {
       const day = dayById(pickDay);
@@ -140,14 +140,17 @@ export function nearbyHtml(day: TripDay) {
   const stops = stopsOf(day.id)
     .map((x) => ({ x, spot: spotById(x.spot_id) }))
     .flatMap(({ x, spot }) => {
-      const at = place(spot);
+      const at = spotPoint(spot);
       return spot && at ? [{ ...at, id: String(x.id), name: spot.name }] : [];
     });
   const used = new Set(daysOf(state.tripId).flatMap((d) => stopsOf(d.id).map((x) => String(x.spot_id))));
+  // 當天商圈裡的已經在口袋名單，不再建議
+  const book = zonesHere();
+  const zones = new Set(rowsOf(day.id).filter((x) => x.zone_id != null).map((x) => String(x.zone_id)));
   const candidates = spotsOf(state.tripId)
-    .filter((s) => statusOf(s) === 'want' && !used.has(String(s.id)) && !isChain(s) && !isLodging(s))
+    .filter((s) => statusOf(s) === 'want' && !used.has(String(s.id)) && !zones.has(String(book.of(s)?.id)) && !isChain(s) && !isLodging(s))
     .flatMap((s) => {
-      const at = place(s);
+      const at = spotPoint(s);
       return at ? [{ ...at, spot: s }] : [];
     });
   const found = suggestNearby(stops, candidates);
@@ -183,6 +186,6 @@ actions['add-near'] = (spotId, el) => {
       throw err;
     }
   }, el).then((ok) => {
-    if (ok) toast(`排進第 ${stopsOf(dayId).findIndex((x) => String(x.id) === added) + 1} 站`, () => void runWrite('復原', removeAdded([added])));
+    if (ok) toast(`排進第 ${rowsOf(dayId).findIndex((x) => String(x.id) === added) + 1} 站`, () => void runWrite('復原', removeAdded([added])));
   });
 };

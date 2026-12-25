@@ -19,7 +19,7 @@ async function all(table: string, orderBy = 'created_at', tieBreak = 'id'): Prom
 }
 
 export async function loadData(signedIn = false, admin = false): Promise<Data> {
-  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes, marks] = await Promise.all([
+  const [countries, trips, types, subtypes, spots, days, daySpots, zones, routes, schedules, shelf, resources, notes, marks] = await Promise.all([
     all('countries', 'sort_order'),
     all('trips'),
     all('spot_types'),
@@ -27,6 +27,7 @@ export async function loadData(signedIn = false, admin = false): Promise<Data> {
     all('spots'),
     all('trip_days', 'id'),
     all('day_spots', 'id'),
+    all('zones'),
     all('spot_transport_routes'),
     loadSchedules(),
     loadShelf(admin),
@@ -34,7 +35,7 @@ export async function loadData(signedIn = false, admin = false): Promise<Data> {
     loadNotes(),
     signedIn ? loadMarks() : [],
   ]);
-  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes, marks };
+  return { countries, trips, types, subtypes, spots, days, daySpots, zones, routes, schedules, shelf, resources, notes, marks };
 }
 
 // 訪客沒有讀取權限，登入後才讀。讀失敗只影響必去

@@ -4,10 +4,11 @@ export interface MapPlace {
   name: string;
   address?: string | null;
   place_id?: string | null;
+  at?: { lat: number; lng: number }; // 商圈沒有地址，直接用中心座標
 }
 
 // 有 place_id 時 Google 會直接定位到該店；沒有時用「名稱 + 地址」降低認錯的機率
-const query = (p: MapPlace) => encodeURIComponent(p.place_id ? p.name : `${p.name} ${p.address ?? ''}`.trim());
+const query = (p: MapPlace) => encodeURIComponent(p.at ? `${p.at.lat},${p.at.lng}` : p.place_id ? p.name : `${p.name} ${p.address ?? ''}`.trim());
 
 export function searchUrl(p: MapPlace): string {
   const id = p.place_id ? `&query_place_id=${encodeURIComponent(p.place_id)}` : '';

@@ -5,14 +5,14 @@ import { directionsUrl } from './maps-url';
 import { fitAll, locate, panTo, showMarkers, zoomBy } from './map';
 import { closeSheets, openSheet, popSheet } from './sheet';
 import { countActiveFilters, filterSpots, groupSpots, MUST, NO_FILTERS, NO_TYPE, splitForMap, statusOf, type GroupBy, type SpotInfo } from './spot-filter';
-import { areaOfSpot, canEdit, colorOf, dayNumbersOf, emojiOf, kindName, render, spotById, spotInfo, spotsOf, state } from './store';
+import { areaOfSpot, canEdit, colorOf, dayNumbersOf, emojiOf, groupBy, kindName, render, spotById, spotInfo, spotsOf, state, zonesHere } from './store';
 import { canMarkHere } from './mark-actions';
 import type { Spot } from './types';
 import { openSchedule, openSpot } from './spot-detail';
 import { openSpotForm } from './spot-form';
 import { openPlaceSearch } from './spot-search';
 import { moveTargets } from './spot-move';
-import { $, actions, chip, empty, esc, externalLink, icon, menu } from './ui';
+import { $, actions, chip, empty, esc, externalLink, icon, menu, mustStar } from './ui';
 
 export interface Frame {
   view: HTMLElement;
@@ -22,7 +22,7 @@ export interface Frame {
   mapui: HTMLElement;
 }
 
-const GROUP_LABEL: Record<GroupBy, string> = { area: '地區', type: '類型', sub: '子類型' };
+const GROUP_LABEL: Record<GroupBy, string> = { zone: '商圈', area: '地區', type: '類型', sub: '子類型' };
 export const isWide = () => window.matchMedia('(min-width: 900px)').matches;
 
 let barKey = '';
@@ -35,10 +35,11 @@ export function renderSpots(frame: Frame) {
   if (!all.length) state.mode = 'list';
   if (state.currentId && !all.some((s) => String(s.id) === state.currentId)) state.currentId = null;
   frame.view.dataset.mode = state.mode;
-  const info = spotInfo();
+  const book = zonesHere();
+  const info = spotInfo(book);
   const list = filtered(info);
   renderBar(frame.bar, all, info);
-  renderList(frame.panel, all, list, info);
+  renderList(frame.panel, all, list, info, groupBy(book));
   renderFloat(frame.float, all);
   renderMap(frame.mapui, list, info);
 }
@@ -133,14 +134,14 @@ function chipsHtml(all: Spot[], info: SpotInfo) {
   return `<div class="ta-chips" role="group" aria-label="景點類型">${chip(`全部 <small>${base.length}</small>`, 'type', '', !typeId)}${mustChip}${typeChips.join('')}</div>${subChips}`;
 }
 
-function row(s: Spot, info: SpotInfo) {
+function row(s: Spot, info: SpotInfo, by: GroupBy) {
   const id = String(s.id);
   const days = dayNumbersOf(s.id);
   const selecting = !!state.selection;
   const picked = !!state.selection?.has(id);
   const meta = [
     `<span>${esc(kindName(s))}</span>`,
-    state.by !== 'area' ? `<span>${esc(areaOfSpot(s))}</span>` : '',
+    by !== 'area' ? `<span>${esc(areaOfSpot(s))}</span>` : '',
     s.is_private ? `<span>${icon('lock', 'ta-mini')}不公開</span>` : '',
     statusOf(s) === 'visited' ? '<span class="ta-pill ta-ok">去過了</span>' : '',
     days.length ? `<span class="ta-pill">第 ${days.join('、')} 天</span>` : '',
@@ -148,15 +149,15 @@ function row(s: Spot, info: SpotInfo) {
   return `<li class="ta-spot${picked ? ' ta-sel' : ''}${state.currentId === id ? ' ta-cur' : ''}" data-s="${esc(id)}">
 ${selecting ? `<span class="ta-tick">${icon('check')}</span>` : `<span class="ta-tile" aria-hidden="true">${esc(emojiOf(s))}</span>`}
 <button type="button" class="ta-body" data-a="${selecting ? 'select' : 'spot'}" data-v="${esc(id)}"${selecting ? ` aria-pressed="${picked}"` : ''}>
-<span class="ta-nm">${info.isMust(s) ? '<i class="ti ti-star-filled ta-star" role="img" aria-label="必去"></i>' : ''}${esc(s.name)}</span><span class="ta-mt">${meta}</span>${s.note ? `<span class="ta-no2">${esc(s.note)}</span>` : ''}</button>
+<span class="ta-nm">${info.isMust(s) ? mustStar : ''}${esc(s.name)}</span><span class="ta-mt">${meta}</span>${s.note ? `<span class="ta-no2">${esc(s.note)}</span>` : ''}</button>
 ${canEdit() && !selecting ? `<button type="button" class="ta-addd" data-a="schedule" data-v="${esc(id)}" aria-label="把 ${esc(s.name)} 排進某一天">${icon(days.length ? 'calendar-check' : 'calendar-plus')}</button>` : '<span></span>'}</li>`;
 }
 
-function renderList(panel: HTMLElement, all: Spot[], list: Spot[], info: SpotInfo) {
+function renderList(panel: HTMLElement, all: Spot[], list: Spot[], info: SpotInfo, by: GroupBy) {
   const q = state.filters.q.trim();
   const edit = canEdit();
   const visited = state.filters.status === 'want' && !q ? all.filter((s) => statusOf(s) === 'visited').length : 0;
-  const toolbar = `<div class="ta-toolrow"><button type="button" data-a="group">${icon('arrows-sort')}依${GROUP_LABEL[state.by]}分組，共 ${list.length} 個</button>
+  const toolbar = `<div class="ta-toolrow"><button type="button" data-a="group">${icon('arrows-sort')}依${GROUP_LABEL[by]}分組，共 ${list.length} 個</button>
 ${edit && list.length ? `<button type="button" data-a="select-mode">${state.selection ? '取消選取' : '選取多個'}</button>` : ''}</div>`;
   const googleButton = (label: string, cls: string) =>
     `<button type="button" class="${cls}" data-a="google">${icon('brand-google-maps')}${label}</button>`;
@@ -180,13 +181,13 @@ ${edit && list.length ? `<button type="button" data-a="select-mode">${state.sele
     return;
   }
 
-  let groups = groupSpots(list, state.by, info);
-  if (state.by === 'area') {
+  let groups = groupSpots(list, by, info);
+  if (by === 'area') {
     groups = [...groups].sort((a, b) => compareAreaGroups([a[0], a[1].length], [b[0], b[1].length]));
   }
   panel.innerHTML =
     toolbar +
-    groups.map(([label, spots]) => `<section><h3 class="ta-grp">${esc(label)}<span>${spots.length}</span></h3><ul>${spots.map((s) => row(s, info)).join('')}</ul></section>`).join('') +
+    groups.map(([label, spots]) => `<section><h3 class="ta-grp">${esc(label)}<span>${spots.length}</span></h3><ul>${spots.map((s) => row(s, info, by)).join('')}</ul></section>`).join('') +
     (visited ? `<div class="ta-pad"><button type="button" class="ta-ghost ta-w" data-a="show-all">另有 ${visited} 個去過的，一起顯示</button></div>` : '') +
     (q && edit ? `<div class="ta-pad">${googleButton('沒找到？到 Google 地圖找', 'ta-ghost ta-w')}</div>` : '') +
     '<div class="ta-spacer"></div>';
@@ -323,6 +324,7 @@ actions.group = () =>
     view: () => ({
       title: '清單怎麼分組',
       body: menu([
+        zonesHere().zones.length > 0 && ['set-group', 'circle-dashed', '依商圈', '走得到的範圍排在一起', 'zone'],
         ['set-group', 'map-pin', '依地區', '同一區的排在一起，適合排行程', 'area'],
         ['set-group', 'category', '依類型', '景點、飲食、購物', 'type'],
         ['set-group', 'tag', '依子類型', '甜點、神社、咖啡廳', 'sub'],

@@ -209,7 +209,7 @@ async function buildTripContext(supabase: any, tripId: string) {
   const { data: daySpots } = tripDays && tripDays.length > 0
     ? await supabase
         .from('day_spots')
-        .select('day_id, spot_id, order_index')
+        .select('day_id, spot_id, order_index, zones(name)')
         .in('day_id', tripDays.map((d: any) => d.id))
         .order('order_index', { ascending: true })
     : { data: [] };
@@ -236,6 +236,12 @@ async function buildTripContext(supabase: any, tripId: string) {
     spot_ids_in_order: (daySpots ?? [])
       .filter((ds: any) => ds.day_id === day.id && ds.spot_id != null)
       .map((ds: any) => ds.spot_id),
+    // 這天完整的順序,含商圈。沒有商圈的日子不給,避免重複
+    ...((daySpots ?? []).some((ds: any) => ds.day_id === day.id && ds.spot_id == null) && {
+      stops_in_order: (daySpots ?? [])
+        .filter((ds: any) => ds.day_id === day.id)
+        .map((ds: any) => (ds.spot_id != null ? { spot_id: ds.spot_id } : { zone: ds.zones?.name ?? '商圈' })),
+    }),
   }));
 
   const tripSpotIds = new Set(spotList.map((s: any) => s.id));
@@ -300,6 +306,7 @@ function buildSystemPrompt(context: unknown): string {
     '每次工具執行成功後,在回覆中明確描述做了什麼(例如:「已將『熊本城』加入 Day 3 第 2 順位」);工具若回傳失敗,如實告知使用者失敗原因,不得謊報成功。',
     '所有 spot_id、item_id、day_number 等識別資訊必須直接使用下方資料中出現的值,不可自行編造。',
     '⚠️ delete_spot 是唯一會刪除資料且無法復原的工具,規則極嚴格:只有使用者在對話中明確點名要刪除某個景點時才可以考慮呼叫;呼叫前必須先用文字複述將刪除的景點名稱與其所屬行程,並等待使用者在下一則訊息明確回覆確認(例如「確認」「對,刪掉」),使用者未回覆確認前絕對不可呼叫這個工具。刪除成功後,回覆必須包含「已刪除,若為誤刪需手動重建」的提醒。',
+    '某天若有 stops_in_order,代表那天也排了「商圈」(整塊區域,到了再挑店),這是含商圈的完整順序。商圈不是景點,沒有 spot_id;你的工具不能新增、移動或移出商圈,使用者要求時請說明要到行程頁操作。調整景點順序時,只有景點會換位置,商圈維持原位;position 與「第幾順位」也只計算景點。',
     '收藏資料(japan_items)中 scope 為 general 代表「一般收藏」(不分行程),scope 為 trip 代表歸屬目前這個行程。使用者要求新增收藏品項時,若沒有特別說要放進一般收藏,預設歸屬目前這個行程。',
     '',
     '目前資料:',
@@ -370,7 +377,7 @@ function buildToolDefinitions() {
     {
       name: 'reorder_day_spots',
       description:
-        '調整某一天景點的順序。ordered_spot_ids 必須包含該天目前全部景點的 spot_id(順序可不同),不能新增或刪減景點。',
+        '調整某一天景點的順序。ordered_spot_ids 必須包含該天目前全部景點的 spot_id(順序可不同),不能新增或刪減景點。當天若有商圈,商圈不列入,會維持原本位置。',
       input_schema: {
         type: 'object',
         properties: {

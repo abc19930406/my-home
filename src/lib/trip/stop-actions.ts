@@ -3,9 +3,9 @@ import {
   deleteDaySpots, deleteDays, fetchDaySpots, insertDaySpots, insertDays, saveDayOrder, updateDay, updateDaySpots, updateSpots,
   upsertDays,
 } from './data';
-import { moveItem, reorderSpots } from './plan';
+import { moveItem } from './plan';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { asNewRows, daysOf, nextIndex, removeDaySpots, rowsOf, spotById, state, stopsOf, todayOf, upsertDaySpots, upsertSpots } from './store';
+import { asNewRows, daysOf, nextIndex, removeDaySpots, rowsOf, spotById, state, stopCount, stopOf, todayOf, upsertDaySpots, upsertSpots } from './store';
 import type { DaySpot, Spot, TripDay } from './types';
 import { $, actions, chip, esc, menu } from './ui';
 import { offlineBlocked, runWrite } from './write';
@@ -13,24 +13,23 @@ import { offlineBlocked, runWrite } from './write';
 const stopById = (id: unknown) => state.data.daySpots.find((x) => String(x.id) === String(id)) ?? null;
 const dayById = (id: unknown) => state.data.days.find((d) => String(d.id) === String(id)) ?? null;
 const currentDay = () => daysOf(state.tripId).find((d) => d.day_number === state.day) ?? null;
-const stopName = (x: DaySpot) => spotById(x.spot_id)?.name ?? '這一站';
+const stopName = (x: DaySpot) => stopOf(x)?.name ?? '這一站';
 
 // ---- 順序 ----
 
-// 先重讀那一天(別人可能改過時間或到了)，再一次寫回全部順序。ids 是景點的新順序，商圈留在原位
+// 先重讀那一天(別人可能改過時間或到了)，再一次寫回全部順序。ids 是整天(含商圈)的新順序
 async function reorder(dayId: string, ids: string[], what = '調整順序'): Promise<boolean> {
   return runWrite(what, async () => {
-    const rows = (await fetchDaySpots(dayId)).sort((a, b) => a.order_index - b.order_index);
-    const fresh = new Set(rows.filter((r) => r.spot_id != null).map((r) => String(r.id)));
+    const fresh = new Map((await fetchDaySpots(dayId)).map((r) => [String(r.id), r]));
     if (fresh.size !== ids.length || !ids.every((id) => fresh.has(id))) throw new Error('這一天剛被改過，請再排一次');
-    upsertDaySpots(await saveDayOrder(reorderSpots(rows, ids).map((r, i) => ({ ...r, order_index: i }))));
+    upsertDaySpots(await saveDayOrder(ids.map((id, i) => ({ ...fresh.get(id)!, order_index: i }))));
   });
 }
 
 export async function moveStop(stopId: string, step: number): Promise<boolean> {
   const x = stopById(stopId);
   if (!x || offlineBlocked()) return false;
-  const before = stopsOf(x.day_id).map((s) => String(s.id));
+  const before = rowsOf(x.day_id).map((s) => String(s.id));
   const from = before.indexOf(String(stopId));
   const to = Math.max(0, Math.min(before.length - 1, from + step));
   if (from < 0 || to === from) return false;
@@ -77,7 +76,7 @@ function setDone(stopId: string, done: boolean, el?: HTMLElement) {
       const panel = $('.ta-panel');
       if (panel) panel.scrollTop = 0;
     }
-    const message = done ? `到「${stopName(x)}」了` : '改回還沒到';
+    const message = !done ? '改回還沒到' : x.zone_id != null ? `${stopName(x)}逛完了` : `到「${stopName(x)}」了`;
     toast(message, () => void runWrite('復原', () => writeDone(stopId, !done, status ? old : null)));
   });
 }
@@ -100,7 +99,8 @@ actions['stop-menu'] = (id) => {
     view: () => {
       const x = stopById(id);
       if (!x) return null;
-      const stops = stopsOf(x.day_id);
+      const zone = x.zone_id != null;
+      const stops = rowsOf(x.day_id);
       const i = stops.findIndex((s) => String(s.id) === id);
       const time = [x.arrival_time && `${String(x.arrival_time).slice(0, 5)} 到`, x.stay_minutes && `停 ${x.stay_minutes} 分`].filter(Boolean).join('，');
       return {
@@ -111,9 +111,9 @@ actions['stop-menu'] = (id) => {
           i < stops.length - 1 && ['stop-down', 'arrow-down', '往後移一站', '', id],
           x.is_done
             ? ['stop-undone', 'arrow-back-up', '改回還沒到', '', id]
-            : todayOf(state.tripId) === dayById(x.day_id)?.day_number && ['stop-done', 'check', '標成到過', '', id],
+            : todayOf(state.tripId) === dayById(x.day_id)?.day_number && ['stop-done', 'check', zone ? '這區逛完了' : '標成到過', '', id],
           daysOf(state.tripId).length > 1 && ['stop-move', 'calendar', '移到別天', '', id],
-          ['stop-remove', 'x', '移出這一天', '景點還是留在景點清單', id],
+          ['stop-remove', 'x', '移出這一天', zone ? '商圈和裡面的景點都還在' : '景點還是留在景點清單', id],
         ]),
       };
     },
@@ -175,7 +175,7 @@ actions['stop-move'] = (id) => {
         flush: true,
         body: daysOf(state.tripId)
           .filter((d) => String(d.id) !== String(x.day_id))
-          .map((d) => `<button type="button" class="ta-tr" data-a="stop-move-to" data-v="${esc(d.id)}"><span class="ta-daynum">${d.day_number}</span><span><span class="ta-nm">${esc(d.title || `第 ${d.day_number} 天`)}</span><span class="ta-mt">${stopsOf(d.id).length} 站</span></span><span></span></button>`)
+          .map((d) => `<button type="button" class="ta-tr" data-a="stop-move-to" data-v="${esc(d.id)}"><span class="ta-daynum">${d.day_number}</span><span><span class="ta-nm">${esc(d.title || `第 ${d.day_number} 天`)}</span><span class="ta-mt">${stopCount(rowsOf(d.id))}</span></span><span></span></button>`)
           .join(''),
       };
     },
@@ -186,8 +186,10 @@ actions['stop-move-to'] = (dayId, el) => {
   const x = stopById(moving);
   const day = dayById(dayId);
   if (!x || !day) return;
-  const there = stopsOf(dayId);
-  if (there.some((s) => String(s.spot_id) === String(x.spot_id))) return toast(`第 ${day.day_number} 天已經有這個景點`);
+  const there = rowsOf(dayId);
+  if (x.zone_id != null ? there.some((s) => String(s.zone_id) === String(x.zone_id)) : there.some((s) => String(s.spot_id) === String(x.spot_id))) {
+    return toast(`第 ${day.day_number} 天已經有這${x.zone_id != null ? '一區' : '個景點'}`);
+  }
   const id = String(x.id);
   const before = { day_id: x.day_id, order_index: x.order_index };
   const next = { day_id: dayId, order_index: nextIndex(dayId) };
@@ -248,7 +250,7 @@ actions['day-menu'] = () => {
     view: () => {
       const days = daysOf(state.tripId);
       const i = days.findIndex((d) => String(d.id) === String(day.id));
-      const count = stopsOf(day.id).length;
+      const count = rowsOf(day.id).length;
       return {
         title: `第 ${day.day_number} 天`,
         body: `<label class="ta-fld"><span>這天的標題</span><input id="ta-d-title" value="${esc(day.title ?? '')}" placeholder="例如 美麗海水族館與古宇利島" autocomplete="off">

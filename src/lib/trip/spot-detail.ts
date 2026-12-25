@@ -8,13 +8,14 @@ import { thumbs } from './photos';
 import { closeSheets, confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { statusOf } from './spot-filter';
 import {
-  areaOfSpot, asNewRows, canEdit, dayNumbersOf, daysOf, emojiOf, isChain, nextIndex, removeDaySpots, removeSpots,
-  render, spotById, spotsOf, state, stopsOf, subtypeOf, typeName, typeOf, upsertSpots, writeUrl,
+  areaOfSpot, asNewRows, canEdit, dayNumbersOf, daysOf, emojiOf, isChain, isLodging, nextIndex, removeDaySpots, removeSpots,
+  render, rowsOf, spotById, spotsOf, state, stopCount, stopOf, stopsOf, subtypeOf, typeName, typeOf, upsertSpots, writeUrl, zonesHere,
 } from './store';
 import { openSpotForm } from './spot-form';
 import type { Spot } from './types';
 import { actions, chip, empty, esc, externalLink, icon, linkify } from './ui';
 import { offlineBlocked, runWrite } from './write';
+import { spotPoint } from './zone';
 
 const RATINGS: [string, string][] = [
   ['want', '想去'],
@@ -169,19 +170,21 @@ function scheduleView() {
       body: empty('calendar-plus', '先開出天數', '這趟去幾天？', `<div class="ta-wrap ta-center">${[3, 4, 5, 7].map((n) => chip(`${n} 天`, 'make-days', String(n), false)).join('')}</div>`),
     };
   }
+  const at = spotPoint(single);
+  const book = zonesHere();
+  const zone = single && !single.is_private && !isLodging(single) ? book.of(single) : null;
   const rows = days.map((d) => {
-    const stops = stopsOf(d.id);
+    const stops = rowsOf(d.id);
     const has = !!single && stops.some((x) => String(x.spot_id) === String(single.id));
     let nearest = '';
-    if (single && !has && single.lat != null && single.lng != null) {
-      const meters = stops
-        .map((x) => spotById(x.spot_id))
-        .filter((s): s is Spot => !!s && s.lat != null && s.lng != null)
-        .map((s) => between({ lat: s.lat!, lng: s.lng! }, { lat: single.lat!, lng: single.lng! }));
+    if (zone && !has && stops.some((x) => String(x.zone_id) === String(zone.id))) {
+      nearest = `，這天會去${esc(zone.name)}，已經在口袋名單`;
+    } else if (at && !has) {
+      const meters = stops.map(stopOf).flatMap((s) => (s?.at ? [between(s.at, at)] : []));
       if (meters.length) nearest = `，最近的一站 ${formatDistance(Math.min(...meters))}`;
     }
     return `<button type="button" class="ta-tr" data-a="put-day" data-v="${esc(d.id)}"><span class="ta-daynum">${d.day_number}</span>
-<span><span class="ta-nm">${esc(d.title || `第 ${d.day_number} 天`)}</span><span class="ta-mt">${stops.length} 站${nearest}</span></span>${has ? '<span class="ta-pill">已排，點一下移出</span>' : '<span></span>'}</button>`;
+<span><span class="ta-nm">${esc(d.title || `第 ${d.day_number} 天`)}</span><span class="ta-mt">${stopCount(stops)}${nearest}</span></span>${has ? '<span class="ta-pill">已排，點一下移出</span>' : '<span></span>'}</button>`;
   });
   return { title, flush: true, body: rows.join('') };
 }

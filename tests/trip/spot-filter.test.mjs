@@ -14,6 +14,8 @@ const info = {
   typeLabel: (s) => s.spot_type_id || '未分類',
   subLabel: () => '',
   isScheduled: (s) => !!s.scheduled,
+  isPlanned: (s) => !!s.scheduled || !!s.covered,
+  zone: (s) => s.zone ?? '',
   isChain: (s) => !!s.chain,
   isMust: (s) => !!s.must,
 };
@@ -53,4 +55,11 @@ test('我的必去：可篩選，同一組裡排前面，其他維持原順序',
   assert.deepEqual(ids(filterSpots(list, { ...NO_FILTERS, typeId: MUST }, info)), ['b', 'e']);
   assert.deepEqual(ids(filterSpots(list, { ...NO_FILTERS, typeId: MUST, status: 'all' }, info)), ['b', 'c', 'e']);
   assert.deepEqual(ids(groupSpots(list, 'area', info)[0][1]), ['b', 'c', 'e', 'a', 'd']);
+});
+
+test('依商圈分組，不在商圈裡的固定最後；已排商圈裡的視為有安排', () => {
+  const list = [{ id: 1, name: 'a' }, { id: 2, name: 'b' }, { id: 3, name: 'c', zone: '淺草', covered: true }];
+  assert.deepEqual(groupSpots(list, 'zone', info).map(([k, v]) => [k, v.length]), [['淺草', 1], ['不在商圈裡', 2]]);
+  assert.deepEqual(filterSpots(list, { ...NO_FILTERS, scheduled: 'out' }, info).map((s) => s.id), [1, 2]);
+  assert.deepEqual(filterSpots(list, { ...NO_FILTERS, scheduled: 'in' }, info).map((s) => s.id), [3]);
 });

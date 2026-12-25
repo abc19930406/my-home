@@ -121,11 +121,12 @@ actions['country-delete'] = (id) => {
   if (!country || country.is_default || !allowed()) return;
   const blocked = '這個國家底下還有行程或收藏，先移走再刪';
   if (state.data.trips.some((t) => same(t.country_id, id)) || state.data.shelf?.items.some((i) => same(i.country_id, id))) return toast(blocked);
-  confirmDelete(`刪除國家「${country.name}」？`, '這個國家的收藏協作者名單也會移除。刪掉就找不回來了。', '刪除國家', async () => {
+  confirmDelete(`刪除國家「${country.name}」？`, '這個國家的商圈和收藏協作者名單也會移除。刪掉就找不回來了。', '刪除國家', async () => {
     await assertUnused('trips', 'country_id', id, blocked);
     await assertUnused('japan_items', 'country_id', id, blocked);
     await deleteRow('countries', id);
     state.data.countries = state.data.countries.filter((c) => !same(c.id, id));
+    state.data.zones = state.data.zones.filter((z) => !same(z.country_id, id));
   });
 };
 

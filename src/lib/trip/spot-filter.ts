@@ -4,7 +4,7 @@ import type { Spot } from './types.ts';
 
 export type StatusFilter = 'want' | 'visited' | 'all';
 export type ScheduledFilter = 'all' | 'out' | 'in';
-export type GroupBy = 'area' | 'type' | 'sub';
+export type GroupBy = 'zone' | 'area' | 'type' | 'sub';
 
 export interface Filters {
   q: string;
@@ -16,6 +16,7 @@ export interface Filters {
 }
 
 export const NO_TYPE = 'none';
+export const NO_ZONE = '不在商圈裡';
 export const MUST = 'must';
 export const NO_FILTERS: Filters = { q: '', typeId: '', subId: '', status: 'want', scheduled: 'all', area: '' };
 
@@ -23,7 +24,9 @@ export interface SpotInfo {
   area: (s: Spot) => string;
   typeLabel: (s: Spot) => string; // 「🍜 飲食」
   subLabel: (s: Spot) => string; // 沒有子類型回傳 ''
-  isScheduled: (s: Spot) => boolean;
+  isScheduled: (s: Spot) => boolean; // 自己排進某一天
+  isPlanned: (s: Spot) => boolean; // 自己排進去，或在已排的商圈裡
+  zone: (s: Spot) => string; // 不在商圈裡回傳 ''
   isChain: (s: Spot) => boolean;
   isMust: (s: Spot) => boolean; // 自己標的必去
 }
@@ -44,7 +47,7 @@ export function filterSpots(spots: Spot[], f: Filters, info: SpotInfo): Spot[] {
       (!f.typeId || (f.typeId === MUST ? info.isMust(s) : f.typeId === NO_TYPE ? !s.spot_type_id : String(s.spot_type_id) === f.typeId)) &&
       (!f.subId || String(s.spot_subtype_id) === f.subId) &&
       (!f.area || info.area(s) === f.area) &&
-      (f.scheduled === 'all' || info.isScheduled(s) === (f.scheduled === 'in'))
+      (f.scheduled === 'all' || info.isPlanned(s) === (f.scheduled === 'in'))
   );
 }
 
@@ -72,9 +75,10 @@ export const pickable = (spots: Spot[], inDay: Set<string>, info: SpotInfo, show
     { showChain, searching: false, currentId: null }
   ).shown;
 
-// 組別由多到少，「其他地區」固定最後；同一組裡必去排前面
+// 組別由多到少，「其他地區」「不在商圈裡」固定最後；同一組裡必去排前面
 export function groupSpots(spots: Spot[], by: GroupBy, info: SpotInfo): [string, Spot[]][] {
   const label = (s: Spot) => {
+    if (by === 'zone') return info.zone(s) || NO_ZONE;
     if (by === 'area') return info.area(s);
     if (by === 'type') return info.typeLabel(s);
     return info.subLabel(s) || `${info.typeLabel(s)}（沒選子類型）`;
@@ -87,5 +91,6 @@ export function groupSpots(spots: Spot[], by: GroupBy, info: SpotInfo): [string,
     else groups.set(key, [s]);
   }
   for (const list of groups.values()) list.sort((a, b) => Number(info.isMust(b)) - Number(info.isMust(a)));
-  return [...groups].sort((a, b) => Number(a[0] === OTHER_AREA) - Number(b[0] === OTHER_AREA) || b[1].length - a[1].length);
+  const last = (label: string) => Number(label === OTHER_AREA || label === NO_ZONE);
+  return [...groups].sort((a, b) => last(a[0]) - last(b[0]) || b[1].length - a[1].length);
 }

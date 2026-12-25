@@ -2,14 +2,14 @@
 import { safeHttpUrl } from '../escape-html';
 import { deleteRoute, insertRoutes, updateRoute } from './data';
 import { between, formatDistance } from './geo';
-import { legUrl, segmentUrl, type TravelMode } from './maps-url';
+import { legUrl, segmentUrl, type MapPlace, type TravelMode } from './maps-url';
 import { routesByPair } from './more';
 import { routeSegments } from './plan';
 import { mountPhotos, photosHtml, thumbs } from './photos';
 import { mapCategories } from './resources';
 import { openSheet, popSheet, toast } from './sheet';
-import { canEdit, routesBetween, spotById, spotsOf, state, stopsOf } from './store';
-import type { Route, Spot } from './types';
+import { canEdit, routesBetween, rowsOf, spotById, spotsOf, state, stopOf } from './store';
+import type { Route } from './types';
 import { $, actions, empty, esc, externalLink, icon, linkify } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
@@ -202,9 +202,9 @@ actions['day-route'] = (dayId) =>
       const day = state.data.days.find((d) => String(d.id) === dayId);
       if (!day) return null;
       // 讀不到的景點(不公開)略過
-      const places = stopsOf(day.id)
-        .map((x) => spotById(x.spot_id))
-        .filter((s): s is Spot => !!s);
+      const places: MapPlace[] = rowsOf(day.id)
+        .map(stopOf)
+        .flatMap((s): MapPlace[] => (s?.spot ? [s.spot] : s?.at ? [{ name: s.name, at: s.at }] : []));
       const segments = routeSegments(places);
       return {
         title: `第 ${day.day_number} 天的路線`,

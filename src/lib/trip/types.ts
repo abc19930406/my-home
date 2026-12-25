@@ -61,6 +61,17 @@ export interface TripDay {
   title?: string | null;
 }
 
+// 商圈：中心點加範圍。景點屬於哪一區由座標即時算(zone.ts)，不存
+export interface Zone {
+  id: string;
+  country_id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+  created_at?: string | null;
+}
+
 export interface DaySpot {
   id: string;
   day_id: string;
@@ -206,6 +217,7 @@ export interface Data {
   spots: Spot[];
   days: TripDay[];
   daySpots: DaySpot[];
+  zones: Zone[]; // 全部國家的商圈
   routes: Route[];
   schedules: Record<string, string>; // 行程 id → 出發日 'YYYY-MM-DD'。只有站長和協作者讀得到
 }

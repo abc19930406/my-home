@@ -35,6 +35,7 @@ export function renderMore(frame: Frame) {
       ? section('整個網站共用', [
           ['trips', 'arrows-sort', '行程順序與預設行程', '決定打開頁面先看到哪一趟'],
           ['countries', 'world', '國家與收藏協作者', '誰可以在哪個國家新增收藏'],
+          !!t && ['zones', 'circle-dashed', '商圈', '新增、改名、調整範圍'],
           ['types', 'category', '景點類型', '類型、子類型、連鎖店'],
           ['categories', 'tags', '收藏分類', '分類、探索日本是否公開'],
           ['import-page', 'upload', '匯入 Google 地圖收藏', '到匯入頁面'],

@@ -1,6 +1,7 @@
 // 全頁唯一的 Google 地圖實例：行程與景點共用，切換時換標記、不重建。
 import { cluster, fromWorldPixel, isStacked, worldPixel } from './cluster';
 import { initialViewPoints, type LatLng } from './geo';
+import { circleEdges } from './zone';
 
 export interface Marker extends LatLng {
   id: string;
@@ -8,12 +9,14 @@ export interface Marker extends LatLng {
   emoji: string;
   color: string;
   active?: boolean; // 選中的那一個：放大顯示、不參與合併
+  alone?: boolean; // 不參與合併(商圈頁的必去)
 }
 
 // 行程頁的標記：單日是編號，總覽是小圓點。不合併、不位移
 export interface PlanMark extends LatLng {
   id: string; // 安排的 id(同一間飯店會出現很多次)
-  spotId: string;
+  spotId?: string;
+  zoneId?: string; // 商圈的中心，方形編號
   name: string;
   color: string;
   label: string;
@@ -27,9 +30,15 @@ export interface PlanLine {
   points: LatLng[];
 }
 
+// 商圈的範圍
+export interface Circle extends LatLng {
+  radius: number;
+}
+
 interface Handlers {
   select: (id: string) => void;
-  open: (spotId: string) => void; // 行程頁點標記直接看詳情
+  open: (mark: PlanMark) => void; // 行程頁點標記直接看詳情或商圈
+  center: (point: LatLng) => void; // 調整商圈時點地圖選中心
   stack: (ids: string[]) => void;
   longPress: (point: LatLng) => void;
   place: (placeId: string) => void; // 點了地圖上的地標
@@ -43,13 +52,17 @@ let map: any = null;
 let AdvancedMarker: any = null;
 let container: HTMLElement;
 let handlers: Handlers;
-let mode: 'spots' | 'plan' = 'spots';
+let mode: 'spots' | 'plan' | 'zone' | 'draft' = 'spots';
 let markers: Marker[] = [];
 let planMarks: PlanMark[] = [];
 let planLines: PlanLine[] = [];
 let Polyline: any = null;
 let lines: any[] = [];
 let linesLook = '';
+let Circle: any = null;
+let circles: Circle[] = [];
+let drawnCircles: any[] = [];
+let circlesLook = '';
 const drawn = new Map<string, { marker: any; look: string }>();
 let drawnZoom = -1;
 let viewKey = '';
@@ -83,12 +96,13 @@ export async function initMap(el: HTMLElement, on: Handlers) {
   handlers = on;
   try {
     const maps = await loadGoogle();
-    const [{ Map: GoogleMap, Polyline: Line }, { AdvancedMarkerElement }] = await Promise.all([
+    const [{ Map: GoogleMap, Polyline: Line, Circle: Round }, { AdvancedMarkerElement }] = await Promise.all([
       maps.importLibrary('maps'),
       maps.importLibrary('marker'),
     ]);
     AdvancedMarker = AdvancedMarkerElement;
     Polyline = Line;
+    Circle = Round;
     map = new GoogleMap(el, {
       center: { lat: 35.68, lng: 139.76 },
       zoom: 11,
@@ -102,6 +116,7 @@ export async function initMap(el: HTMLElement, on: Handlers) {
     return;
   }
   map.addListener('click', (e: any) => {
+    if (mode === 'draft' && e.latLng) return handlers.center({ lat: e.latLng.lat(), lng: e.latLng.lng() });
     if (!e.placeId) return;
     e.stop(); // 不要跳 Google 自己的小視窗
     // 剛長按過就忽略，避免表單和資訊卡一起開
@@ -123,8 +138,7 @@ export async function initMap(el: HTMLElement, on: Handlers) {
     fit(pendingFit);
     pendingFit = null;
   }
-  draw();
-  drawLines();
+  redraw();
 }
 
 const visible = () => container.clientWidth > 40 && container.clientHeight > 40;
@@ -155,32 +169,74 @@ export function showMarkers(next: Marker[], key: string, canPick = false) {
   markers = next;
   planMarks = [];
   planLines = [];
+  circles = [];
   if (key !== viewKey && next.length) {
     viewKey = key;
     fit(initialViewPoints(next));
   }
-  draw();
-  drawLines();
+  redraw();
 }
 
+const redraw = () => {
+  draw();
+  drawLines();
+  drawCircles();
+};
+
+// 商圈頁：只有這一區的景點與範圍
+export function showZone(next: Marker[], circle: Circle, key: string) {
+  mode = 'zone';
+  syncPicking();
+  markers = next;
+  planMarks = [];
+  planLines = [];
+  circles = [circle];
+  if (key !== viewKey) {
+    viewKey = key;
+    fit(circlePoints());
+  }
+  redraw();
+}
+
+// 調整商圈：這趟的景點都是小圓點，點地圖或圓點就把中心移過去
+export function showDraft(dots: PlanMark[], circle: Circle | null, key: string) {
+  mode = 'draft';
+  syncPicking();
+  markers = [];
+  planMarks = dots;
+  planLines = [];
+  circles = circle ? [circle] : [];
+  if (key !== viewKey && (circle || dots.length)) {
+    viewKey = key;
+    fit(circle ? circlePoints() : initialViewPoints(dots));
+  }
+  redraw();
+}
+
+const circlePoints = () => circles.flatMap((c) => circleEdges(c, c.radius));
+
 // key 改變(換行程或換天)時才重新決定視野；排序、編輯都不移動地圖。picks 是正在挑的時候，存過還沒排進這天的景點
-export function showPlan(marks: PlanMark[], routes: PlanLine[], key: string, picks: Marker[] = []) {
+export function showPlan(marks: PlanMark[], routes: PlanLine[], key: string, picks: Marker[] = [], zones: Circle[] = []) {
   mode = 'plan';
   syncPicking();
   markers = picks;
   planMarks = marks;
   planLines = routes;
+  circles = zones;
   if (key !== viewKey && (marks.length || picks.length)) {
     viewKey = key;
-    fit(marks.length ? marks : initialViewPoints(picks));
+    fit(marks.length ? [...marks, ...circlePoints()] : initialViewPoints(picks));
   }
-  draw();
-  drawLines();
+  redraw();
 }
 
 const syncPicking = () => map?.setOptions({ clickableIcons: mode === 'spots' && pickable });
 
-export const fitAll = () => fit(mode !== 'plan' ? markers : planMarks.length ? planMarks : initialViewPoints(markers));
+export function fitAll() {
+  if (circles.length) fit([...(mode === 'plan' ? planMarks : []), ...circlePoints()]);
+  else if (mode === 'spots') fit(markers);
+  else fit(planMarks.length ? planMarks : initialViewPoints(markers));
+}
 export const zoomBy = (delta: number) => map?.setZoom(map.getZoom() + delta);
 
 export function panTo(point: LatLng, minZoom = 13) {
@@ -209,7 +265,7 @@ function draw() {
       at: m,
       look: `${m.emoji}|${m.color}|${m.active ? 1 : 0}`,
       title: m.name,
-      z: m.active ? 5 : 1,
+      z: m.active ? 5 : m.alone ? 4 : 1,
       content: () => element(`ta-pin${m.active ? ' ta-on' : ''}`, span.outerHTML, m.color),
       click: () => handlers.select(m.id),
     });
@@ -219,16 +275,17 @@ function draw() {
     const state = m.next ? ' ta-next' : m.done ? ' ta-done' : '';
     wanted.set(`${m.dot ? 'd' : 'n'}${m.id}`, {
       at: m,
-      look: `${m.label}|${m.color}|${state}|${m.lat},${m.lng}`,
+      look: `${m.label}|${m.color}|${state}|${m.zoneId ?? ''}|${m.lat},${m.lng}`,
       title: m.name,
       z: m.next ? 6 : 3,
-      content: () => element(m.dot ? 'ta-dot' : `ta-num${state}`, m.dot ? '' : m.label, m.color),
-      click: () => handlers.open(m.spotId),
+      content: () => element(m.dot ? 'ta-dot' : `ta-num${m.zoneId ? ' ta-zone' : ''}${state}`, m.dot ? '' : m.label, m.color),
+      click: () => handlers.open(m),
     });
   }
 
-  markers.filter((m) => m.active).forEach(single);
-  for (const group of cluster(markers.filter((m) => !m.active), drawnZoom)) {
+  const separate = (m: Marker) => m.active || m.alone;
+  markers.filter(separate).forEach(single);
+  for (const group of cluster(markers.filter((m) => !separate(m)), drawnZoom)) {
     if (group.items.length === 1) {
       single(group.items[0]);
       continue;
@@ -299,6 +356,29 @@ function drawLines() {
           icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: l.color, strokeOpacity: 0.9, strokeWeight: 3, scale: 2 }, offset: '0', repeat: '10px' }],
         })
     );
+}
+
+// 範圍用畫的，不可點，點下去算點地圖
+function drawCircles() {
+  if (!map || !Circle) return;
+  const look = JSON.stringify(circles);
+  if (look === circlesLook) return;
+  circlesLook = look;
+  for (const c of drawnCircles) c.setMap(null);
+  drawnCircles = circles.map(
+    (c) =>
+      new Circle({
+        map,
+        center: { lat: c.lat, lng: c.lng },
+        radius: c.radius,
+        clickable: false,
+        strokeColor: '#B8412A',
+        strokeOpacity: 0.55,
+        strokeWeight: 1.5,
+        fillColor: '#B8412A',
+        fillOpacity: 0.1,
+      })
+  );
 }
 
 // 長按(電腦為右鍵)在該處新增景點，避免滑動地圖時誤觸

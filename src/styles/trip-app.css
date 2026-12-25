@@ -232,6 +232,37 @@
 .ta-num.ta-next { width: 38px; height: 38px; font-size: 17px; }
 .ta-num.ta-done { background: #8c8176; }
 .ta-dot { width: 15px; height: 15px; border-radius: 50%; background: var(--c); border: 2px solid #fff; box-shadow: 0 1px 2px rgba(43, 35, 29, .4); transform: translateY(50%); cursor: pointer; }
+
+/* ---- 商圈 ---- */
+.ta-num.ta-zone { border-radius: 9px; }
+.ta-zrow { background: var(--oak-soft); border-radius: 14px; padding: 4px 4px 4px 8px; margin-left: -8px; }
+.ta-zrow .ta-no { border-radius: 9px; }
+.ta-zrow .ta-nm { font-size: 20px; }
+.ta-zrow .ta-tm { color: #a83822; }
+.ta-zrow .ta-no2 { margin-top: 3px; }
+.ta-zrow .ta-pill { margin-top: 5px; background: #fff; }
+.ta-stop.ta-drag .ta-zrow { background: var(--oak-soft); }
+.ta-no2.ta-wrap2 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.ta-app .ta-nextcard > div > .ta-inv { background: #fff; color: var(--red); }
+.ta-zbar { display: flex; align-items: center; gap: 4px; padding: 8px 12px 2px 4px; }
+.ta-zbar > div { flex: 1; min-width: 0; }
+.ta-zbar h2 { font: 700 21px/1.25 var(--serif); overflow-wrap: anywhere; }
+.ta-zbar p { font-size: 14px; color: var(--mute); }
+.ta-zbar .ta-bk { width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
+.ta-zbar + .ta-chips .ti { font-size: 18px; }
+.ta-hint { padding: 11px 14px !important; margin: 12px 16px !important; background: #fff6df; border: 1px solid #ebd9a9; border-radius: 10px; font-size: 15px; overflow-wrap: anywhere; }
+.ta-pad > .ta-hint { margin: 0 0 14px !important; }
+.ta-addd.ta-okc { color: var(--ok) !important; }
+.ta-pad.ta-tight0 { padding-bottom: 0; }
+.ta-line > button { flex: 1; min-width: 0; padding: 8px 0; }
+.ta-tr .ta-pill { margin-top: 4px; }
+.ta-fld input[type='range'] { min-height: 44px; padding: 0; border: 0; background: none; accent-color: var(--red); }
+.ta-app[data-draft] .ta-tabs, .ta-app[data-draft] .ta-top { display: none; }
+.ta-app[data-draft] .ta-rail { visibility: hidden; }
+@media (max-width: 899px) {
+  .ta-app[data-draft] .ta-head { padding-top: env(safe-area-inset-top, 0px); }
+  .ta-view[data-tab='plan'][data-map='on'][data-mode='draft'] .ta-mapwrap { height: 42dvh; visibility: visible; }
+}
 @media (max-width: 899px) {
   .ta-view[data-tab='plan'][data-map='on'][data-mode='open'] .ta-mapwrap { height: 184px; visibility: visible; }
   /* 從地圖挑時，提示往上移，不蓋住「完成」(否則會誤按復原) */

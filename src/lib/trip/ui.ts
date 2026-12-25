@@ -11,6 +11,8 @@ export const $ = <T extends HTMLElement = HTMLElement>(selector: string, root: P
 export type Action = (value: string, el: HTMLElement) => void;
 export const actions: Record<string, Action> = {};
 
+export const mustStar = '<i class="ti ti-star-filled ta-star" role="img" aria-label="必去"></i>';
+
 export const externalLink = (href: string, cls: string, inner: string) =>
   `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
 

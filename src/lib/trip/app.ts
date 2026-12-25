@@ -6,7 +6,7 @@ import { initMap } from './map';
 import { openPickStack, selectPick } from './map-pick';
 import { GUEST, resolveIdentity } from './permissions';
 import { initRefresh } from './refresh';
-import { closeSheets, hideToast, initSheets, refreshSheets, toast } from './sheet';
+import { closeSheets, hideToast, initSheets, refreshSheets, syncHistory, toast, usePages } from './sheet';
 import {
   applyUrl, clearCache, emptyData, readCache, readUrl, saveCache, setRenderer, setTrip, state, trip, tripById, writeUrl,
   type Tab,
@@ -28,6 +28,9 @@ import { renderItems } from './view-items';
 import { renderMore } from './view-more';
 import { renderPlan } from './view-plan';
 import { openStack, renderSpots, resetBar, selectOnMap, type Frame } from './view-spots';
+import { closeZone, openZone } from './view-zone';
+import './zone-actions';
+import { leaveDraft, moveCenter } from './zone-manage';
 import { $, actions, empty, esc, icon } from './ui';
 import { setReload } from './write';
 
@@ -48,6 +51,11 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
   const tabs = get('tabs');
   const rail = get('rail');
   initSheets({ layer: get('layer'), toast: get('toast'), frame: [top, frame.view, tabs, rail] });
+
+  usePages({
+    count: () => Number(!!state.zoneId) + Number(!!state.draft),
+    close: () => (state.draft ? leaveDraft() : closeZone()),
+  });
 
   let started = false;
   let userId: string | null | undefined; // undefined = 還不知道是誰
@@ -80,6 +88,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
 
     root.dataset.tab = state.tab;
     root.dataset.phase = state.phase;
+    root.toggleAttribute('data-draft', !!state.draft); // 調整商圈時收起分頁與頂列
     frame.view.dataset.tab = state.tab;
     renderFrame();
     get('notice').innerHTML = notices();
@@ -117,6 +126,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     }
     writeUrl();
     refreshSheets();
+    if (started) syncHistory();
   }
   setRenderer(render);
 
@@ -202,6 +212,8 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     state.tab = value as Tab;
     state.selection = null;
     state.picking = false;
+    state.zoneId = null;
+    state.zoneFrom = 'plan';
     state.currentId = null;
     frame.panel.scrollTop = 0;
     render();
@@ -226,8 +238,9 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
 
   render();
   void initMap(get('map'), {
-    select: (id) => (state.picking ? selectPick(id) : selectOnMap(id)),
-    open: (id) => actions.spot(id, document.body),
+    select: (id) => (state.picking ? selectPick(id) : state.zoneId ? actions.spot(id, document.body) : selectOnMap(id)),
+    open: (mark) => (state.draft ? moveCenter({ lat: mark.lat, lng: mark.lng }) : mark.zoneId ? openZone(mark.zoneId) : actions.spot(mark.spotId!, document.body)),
+    center: moveCenter,
     stack: (ids) => (state.picking ? openPickStack(ids) : openStack(ids)),
     longPress: (point) => void openSpotFormAt(point),
     place: (placeId) => void openPlaceCard(placeId),

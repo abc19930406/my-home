@@ -357,7 +357,7 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 | 5 | 更多與 AI,分四批 | ✅ 已完成(2026-12-24) |
 | 6 | 對調 | ✅ 2026-12-24 結案 |
 
-改版之後的新功能「商圈與個人必去」規格在 `ZONE_SPEC.md`(三階段)，之後是 `FRIEND_TRIP_SPEC.md`。
+改版之後的新功能「商圈與個人必去」規格在 `ZONE_SPEC.md`(三階段)，之後是 `FRIEND_TRIP_SPEC.md`。第 1 階段(必去)2026-12-25 結案；第 2 階段(商圈)2026-12-25 上線，待使用者實測；第 3 階段(我在這裡)未開始。
 
 ---
 

@@ -1,5 +1,5 @@
 // 行程頁「從地圖挑」：某一天的地圖上顯示存過的景點，點了出小卡，按一下加進那天最後。
-import { addStop, lastPlace, place } from './day-pick';
+import { addStop, lastStop } from './day-pick';
 import { between, formatDistance } from './geo';
 import { fitAll, type Marker } from './map';
 import { openSheet, popSheet } from './sheet';
@@ -8,6 +8,7 @@ import { areaOfSpot, canEdit, colorOf, dayNumbersOf, daysOf, emojiOf, kindName, 
 import type { Spot, TripDay } from './types';
 import { actions, esc, icon } from './ui';
 import { offlineBlocked } from './write';
+import { spotPoint } from './zone';
 
 export const canPick = (day: TripDay | null) => !!day && canEdit() && !state.offline;
 
@@ -16,7 +17,7 @@ const choices = (day: TripDay) =>
 
 export const pickMarkers = (day: TripDay): Marker[] =>
   choices(day).map((s) => ({
-    ...place(s)!,
+    ...spotPoint(s)!,
     id: String(s.id),
     name: s.name,
     emoji: emojiOf(s),
@@ -29,10 +30,10 @@ export function pickFloat(day: TripDay): string {
   const s = choices(day).find((x) => String(x.id) === state.currentId);
   const done = `<button type="button" class="ta-fab ta-keep" data-a="map-pick-done">${icon('check')}完成</button>`;
   if (!s) return done;
-  const last = lastPlace(stopsOf(day.id));
+  const last = lastStop(day.id);
   const days = dayNumbersOf(s.id);
   return `${done}<div class="ta-mcard ta-keep"><button type="button" data-a="spot" data-v="${esc(s.id)}"><span class="ta-nm">${esc(emojiOf(s))} ${esc(s.name)}</span>
-<span class="ta-mt"><span>${esc(kindName(s))}</span><span>${esc(areaOfSpot(s))}</span>${last ? `<span>離最後一站 ${formatDistance(between(place(last)!, place(s)!))}</span>` : ''}${days.length ? `<span class="ta-pill">第 ${days.join('、')} 天</span>` : ''}</span></button>
+<span class="ta-mt"><span>${esc(kindName(s))}</span><span>${esc(areaOfSpot(s))}</span>${last ? `<span>離最後一站 ${formatDistance(between(last.at!, spotPoint(s)!))}</span>` : ''}${days.length ? `<span class="ta-pill">第 ${days.join('、')} 天</span>` : ''}</span></button>
 <button type="button" class="ta-addd ta-muted" data-a="uncur" aria-label="關閉">${icon('x')}</button>
 <div class="ta-go"><button type="button" class="ta-main" data-a="map-pick-add" data-v="${esc(s.id)}">${icon('plus')}加入第 ${day.day_number} 天</button></div></div>`;
 }

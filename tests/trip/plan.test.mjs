@@ -83,3 +83,12 @@ test('景點與商圈混排：重排景點時商圈留在原位', () => {
   assert.deepEqual(ids(insertSpotAt(rows, { spot_id: 'n' })), [1, 2, 3, 4, 'new']);
   assert.deepEqual(ids(insertSpotAt([], { spot_id: 'n' }, 9)), ['new']);
 });
+
+test('整天路線遇到商圈用中心座標', () => {
+  const spot = { name: '淺草寺', address: '台東區', place_id: 'A1' };
+  const zone = { name: '淺草', at: { lat: 35.7125, lng: 139.7955 } };
+  const url = new URL(segmentUrl([spot, zone, spot]));
+  assert.equal(url.searchParams.get('waypoints'), '35.7125,139.7955');
+  assert.equal(url.searchParams.get('waypoint_place_ids'), null);
+  assert.equal(new URL(segmentUrl([zone, spot])).searchParams.get('origin'), '35.7125,139.7955');
+});

@@ -32,8 +32,8 @@ export function initRefresh(load: QuietLoad) {
   };
 
   const away = () => document.hidden && !document.hasFocus();
-  // 開著面板、批次選取、拖曳排序時不打斷
-  const idle = () => !sheetOpen() && !state.selection && !document.querySelector('.ta-moving');
+  // 開著面板、批次選取、調整商圈、拖曳排序時不打斷
+  const idle = () => !sheetOpen() && !state.selection && !state.draft && !document.querySelector('.ta-moving');
 
   // 讀取期間有寫入時，讀到的可能是寫入前的內容，不可蓋回去
   async function run(allowed: () => boolean) {

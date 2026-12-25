@@ -1,6 +1,6 @@
 // 面板(手機從下方出現、電腦置中或側邊)、確認框、提示與復原。
 // 焦點：開啟時移入、Tab 不跑出去、Esc 關一層、關閉後回到原本的按鈕。
-// 返回鍵：只要有面板開著，歷史紀錄就多一筆，按返回只關最上層的面板、不離開頁面。
+// 返回鍵：按返回只關最上層的面板或商圈頁，不離開頁面。
 import { $, actions, esc, icon } from './ui';
 import { writeUrl } from './store';
 
@@ -39,11 +39,14 @@ let sheetsClosed = () => {};
 export const onSheetsClosed = (fn: () => void) => (sheetsClosed = fn);
 
 // ---- 返回鍵 ----
-let sentinel = false; // 目前歷史紀錄最上層是不是「面板用」的那一筆
-let leaving = false; // 已呼叫 history.back()、popstate 還沒到
+// 歷史紀錄多放幾筆，按返回只關最上層：面板開著算一筆，商圈頁與調整商圈各算一筆
+let depth = 0; // 目前在我們多放的第幾筆，存在 history.state
+let leaving = false; // 已呼叫 history.go()、popstate 還沒到
 let syncQueued = false;
+let pages = { count: () => 0, close: () => {} };
+export const usePages = (p: typeof pages) => (pages = p);
 
-function syncHistory() {
+export function syncHistory() {
   if (syncQueued) return;
   syncQueued = true;
   // 同一個動作裡「關掉再開」只算一次，避免歷史紀錄進進出出
@@ -51,21 +54,24 @@ function syncHistory() {
     syncQueued = false;
     if (!stack.length) sheetsClosed();
     if (leaving) return;
-    if (stack.length && !sentinel) {
-      window.history.pushState({ taSheet: true }, '');
-      sentinel = true;
+    const want = pages.count() + (stack.length ? 1 : 0);
+    if (want > depth) {
+      while (depth < want) window.history.pushState({ taDepth: ++depth }, '');
       writeUrl();
-    } else if (!stack.length && sentinel) {
+    } else if (want < depth) {
       leaving = true;
-      window.history.back();
+      window.history.go(want - depth);
     }
   }, 0);
 }
 
 function onPopState() {
-  sentinel = false;
+  const now = Number(window.history.state?.taDepth) || 0;
+  const back = now < depth;
+  depth = now;
   if (leaving) leaving = false;
-  else if (stack.length) requestClose(1);
+  else if (back && stack.length) requestClose(1);
+  else if (back) pages.close();
   writeUrl();
   syncHistory();
 }
@@ -221,11 +227,10 @@ function onKeyDown(e: KeyboardEvent) {
 
 export function initSheets(elements: { layer: HTMLElement; toast: HTMLElement; frame: HTMLElement[] }) {
   ({ layer, toast: toastEl, frame } = elements);
-  // 重新整理後歷史紀錄還停在面板那一筆：網址有景點就沿用它(返回可關詳情)，沒有就清掉標記
-  if (window.history.state?.taSheet) {
-    if (new URLSearchParams(window.location.search).has('spot')) sentinel = true;
-    else window.history.replaceState(null, '');
-  }
+  // 重新整理後歷史紀錄還停在多放的那一筆：網址記得的(商圈、景點詳情)沿用，其他面板不會重開，扣掉
+  const params = new URLSearchParams(window.location.search);
+  depth = Math.min(Number(window.history.state?.taDepth) || 0, Number(params.has('zone')) + Number(params.has('spot')));
+  if (window.history.state?.taDepth) window.history.replaceState(depth ? { taDepth: depth } : null, '');
   window.addEventListener('popstate', onPopState);
   document.addEventListener('keydown', onKeyDown);
   wide.addEventListener('change', arrange);
