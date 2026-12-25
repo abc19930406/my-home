@@ -130,6 +130,18 @@
 10. `is_friend()` 原本用 `ilike` 比對，信箱裡的 `_` 會被當成任意字。4.2 第 9 段改成完全相同（不分大小寫）。
 11. 朋友剛開的行程沒有景點，照 `ZONE_SPEC.md` 的規則一個商圈都不會出現，就無法照第 7 章 A 組「排兩天商圈」。所以朋友的行程列出這個國家的全部商圈，有存景點的在前；站長的行程不變。
 
+### 2.7 第 2 階段補充（2026-12-25 站長核准）
+
+和前面不同的地方，以這裡為準。
+
+1. 收回時，行程看建立時間（`created_at`），不看 `copied_at`。「補上」會更新 `copied_at`，用它判斷會收走早就給過、朋友已經改過的行程。
+2. 朋友自己複製的，站長不會知道，也不會被「補上」。`copy_trip_receivers` 和「補上」只認站長給過的那一份。朋友可能因此有兩份，站長給的那份標「站長給的」。
+3. 「站長給的」用 `copy_batch` 分辨：只有站長給的才有值。
+4. 收回前確認一次，寫明會連朋友這幾分鐘加的東西一起刪。關掉完成畫面後，10 分鐘內再開「複製給朋友」仍可收回；重新整理網頁後就沒有。
+5. `trips.note` 不複製，只有舊版 `/trip-old` 在用。
+6. 「補上」只加新景點，不更新原有景點的「站長推薦」，也不補新舊景點之間的交通方式。
+7. 「複製成我的行程」只給朋友名單上的人，和 2.6 第 3 點一致。
+
 ---
 
 ## 3. 規則
@@ -692,6 +704,7 @@ select (select count(*) from public.trips) as 行程,
 begin;
 
 -- 複製站長的行程。p_emails 是收的人；朋友只能填自己。
+-- copy_batch 只有站長給的才有值：用來分辨「站長給的」和「朋友自己複製的」，後者站長不會知道(2.7)。
 -- p_spot_ids 有值時只給這些景點，不帶天數。全部成功或全部不動。
 create or replace function public.copy_trip(
   p_source     uuid,
@@ -707,14 +720,14 @@ create or replace function public.copy_trip(
 returns table (email text, trip_id uuid, is_new boolean, spot_count integer, day_count integer, batch uuid)
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 #variable_conflict use_column
 declare
   v_me     text := lower(auth.jwt() ->> 'email');
   v_uid    uuid := auth.uid();
   v_admin  boolean := coalesce(public.is_admin(), false);
-  v_batch  uuid := gen_random_uuid();
+  v_batch  uuid := case when public.is_admin() then gen_random_uuid() end;
   v_src    trips%rowtype;
   v_email  text;
   v_target uuid;
@@ -779,7 +792,7 @@ begin
     v_target := null;
     if p_add_to_existing then
       select t.id into v_target from trips t
-      where t.owner_email = v_email and t.copied_from = p_source
+      where t.owner_email = v_email and t.copied_from = p_source and t.copy_batch is not null
       order by t.copied_at desc limit 1;
     end if;
     v_new := v_target is null;
@@ -789,7 +802,7 @@ begin
       insert into trips
       select (jsonb_populate_record(null::trips, to_jsonb(v_src) || jsonb_build_object(
         'id', v_target, 'owner_email', v_email, 'share_with_host', false,
-        'is_default', false, 'note', case when p_notes then v_src.note end,
+        'is_default', false, 'note', null,
         'sort_order', (select coalesce(max(t.sort_order), 0) + 1 from trips t
                        where t.owner_email = v_email and t.country_id = v_src.country_id),
         'copied_from', p_source, 'copy_batch', v_batch, 'copied_at', now(), 'created_at', now()))).*;
@@ -874,18 +887,19 @@ $$;
 -- 站長看不到朋友的行程，只問得到「這趟給過誰」
 create or replace function public.copy_trip_receivers(p_source uuid)
 returns table (email text, last_copied_at timestamptz)
-language sql stable security definer set search_path = public
+language sql stable security definer set search_path = public, pg_temp
 as $$
   select t.owner_email, max(t.copied_at)
   from trips t
-  where public.is_admin() and t.copied_from = p_source and t.owner_email is not null
+  where public.is_admin() and t.copied_from = p_source and t.owner_email is not null and t.copy_batch is not null
   group by t.owner_email;
 $$;
 
--- 收回剛才那一次；超過 10 分鐘就不能收，避免刪掉朋友已經改過的東西
+-- 收回剛才那一次；超過 10 分鐘就不能收，避免刪掉朋友已經改過的東西。
+-- 行程看建立時間：補上景點會更新 copied_at，用它判斷會收走早就給過的行程
 create or replace function public.undo_copy_trip(p_batch uuid)
 returns integer
-language plpgsql security definer set search_path = public
+language plpgsql security definer set search_path = public, pg_temp
 as $$
 declare v_count integer; v_more integer;
 begin
@@ -893,7 +907,7 @@ begin
     raise exception '只有站長能收回';
   end if;
   delete from trips
-  where copy_batch = p_batch and owner_email is not null and copied_at > now() - interval '10 minutes';
+  where copy_batch = p_batch and owner_email is not null and created_at > now() - interval '10 minutes';
   get diagnostics v_count = row_count;
   delete from day_spots where spot_id in (
     select s.id from spots s join trips t on t.id = s.trip_id
@@ -904,7 +918,7 @@ begin
     and s.copied_at > now() - interval '10 minutes';
   get diagnostics v_more = row_count;
   if v_count + v_more = 0 then
-    raise exception '超過 10 分鐘，不能收回了';
+    raise exception '收不回了：已經超過 10 分鐘，或他自己刪掉了';
   end if;
   return v_count + v_more;
 end;
@@ -918,6 +932,233 @@ grant execute on function public.copy_trip_receivers(uuid) to authenticated;
 grant execute on function public.undo_copy_trip(uuid) to authenticated;
 
 commit;
+```
+
+執行後再跑這段權限測試。會借用一位已註冊的帳號和假帳號實際試一遍，再全部撤回，每一行都要是「正常」（2026-12-25 補）：
+
+```sql
+do $$
+declare
+  u record; v_admin text; v_a text; v_b text; v_c text; v_uid uuid; v_mail text; v_bmail text := 'test-b@example.test';
+  v_src uuid; v_day uuid; v_s1 uuid; v_s2 uuid; v_room uuid; v_new uuid; v_type uuid;
+  v_ta uuid; v_tb uuid; v_b1 uuid; v_b2 uuid; v_x uuid; v_pub integer; v_must integer; v_fix integer;
+  n integer; m integer; k integer; b boolean; r text := ''; v_t timestamptz; v_ms numeric;
+  v_sig text; v_plan text; v_before text; v_after text;
+begin
+  for u in select id, email from auth.users loop
+    v_admin := json_build_object('sub', u.id, 'email', u.email, 'role', 'authenticated')::text;
+    perform set_config('request.jwt.claims', v_admin, true);
+    exit when public.is_admin();
+  end loop;
+  if public.is_admin() is not true then raise exception '找不到站長的帳號'; end if;
+  select id, lower(email) into v_uid, v_mail from auth.users where id <> u.id and email is not null limit 1;
+  if v_uid is null then raise exception '要先有一位朋友登入過，才能測'; end if;
+  v_a := json_build_object('sub', v_uid, 'email', v_mail, 'role', 'authenticated')::text;
+  v_b := json_build_object('sub', gen_random_uuid(), 'email', v_bmail, 'role', 'authenticated')::text;
+  v_c := json_build_object('sub', gen_random_uuid(), 'email', 'nobody@example.test', 'role', 'authenticated')::text;
+  v_before := concat_ws('/', (select count(*) from trips), (select count(*) from spots), (select count(*) from trip_days),
+    (select count(*) from day_spots), (select count(*) from spot_marks), (select count(*) from allowed_users));
+
+  begin
+    -- 準備：景點最多的那趟，加上住宿、不公開的交通與注意事項、必去、去過
+    insert into allowed_users (email) values (v_bmail);
+    if not exists (select 1 from allowed_users where lower(email) = v_mail) then
+      insert into allowed_users (email) values (v_mail);
+    end if;
+    select s.trip_id into v_src from spots s join trips t on t.id = s.trip_id
+      where t.owner_email is null and not s.is_private group by s.trip_id order by count(*) desc limit 1;
+    select id into v_type from spot_types where is_lodging limit 1;
+    select id into v_s1 from spots where trip_id = v_src and not is_private
+      and spot_type_id is distinct from v_type order by id limit 1;
+    select id into v_s2 from spots where trip_id = v_src and not is_private
+      and spot_type_id is distinct from v_type and id <> v_s1 order by id limit 1;
+    insert into spots (trip_id, name, address, lat, lng, status, spot_type_id, is_private)
+      values (v_src, '測試住宿', '測試', 35.7, 139.7, 'want', v_type, true) returning id into v_room;
+    insert into trip_days (trip_id, day_number) values (v_src, 98) returning id into v_day;
+    insert into day_spots (day_id, spot_id, order_index, is_done) values (v_day, v_room, 0, false), (v_day, v_s2, 1, true);
+    insert into spot_transport_routes (origin_spot_id, destination_spot_id, mode) values (v_s1, v_room, '步行'), (v_s1, v_s2, '步行');
+    insert into trip_notes (trip_id, title, is_private, sort_order, files) values
+      (v_src, '測試不公開', true, 98, '[]'), (v_src, '測試公開', false, 99, '[{"path":"x","name":"x.pdf","type":"application/pdf","size":1}]');
+    update spots set status = 'visited', rating = 'recommend' where id = v_s1;
+    insert into spot_marks (user_id, spot_id, user_email, is_must) values (u.id, v_s1, lower(u.email), true)
+      on conflict (user_id, spot_id) do update set is_must = true;
+    insert into spot_marks (user_id, spot_id, user_email, is_must) values (v_uid, v_s2, v_mail, true)
+      on conflict (user_id, spot_id) do update set is_must = true;
+    select count(*) into v_pub from spots where trip_id = v_src and not is_private;
+    select count(*) into v_must from spots s join spot_marks mk on mk.spot_id = s.id
+      where s.trip_id = v_src and not s.is_private and mk.user_id = u.id and mk.is_must;
+    select count(*) into v_fix from spots s where s.trip_id = v_src and not s.is_private and (
+      exists (select 1 from spot_marks mk where mk.spot_id = s.id and mk.user_id = u.id and mk.is_must)
+      or exists (select 1 from day_spots x join trip_days d on d.id = x.day_id where x.spot_id = s.id and d.trip_id = v_src));
+    v_sig := md5(concat(
+      (select string_agg(to_jsonb(s)::text, '' order by s.id) from spots s where s.trip_id = v_src),
+      (select string_agg(to_jsonb(d)::text, '' order by d.id) from trip_days d where d.trip_id = v_src),
+      (select string_agg(to_jsonb(x)::text, '' order by x.id) from day_spots x join trip_days d on d.id = x.day_id where d.trip_id = v_src),
+      (select string_agg(to_jsonb(o)::text, '' order by o.id) from trip_notes o where o.trip_id = v_src)));
+    select string_agg(concat_ws(':', d.day_number, coalesce(x.zone_id::text, s.name), x.arrival_time, x.stay_minutes), ',' order by d.day_number, x.order_index, x.id)
+      into v_plan from day_spots x join trip_days d on d.id = x.day_id left join spots s on s.id = x.spot_id
+      where d.trip_id = v_src and (x.zone_id is not null or not s.is_private);
+
+    -- 站長給兩位朋友
+    perform set_config('request.jwt.claims', v_admin, true);
+    execute 'set local role authenticated';
+    v_t := clock_timestamp();
+    select count(*), min(c.spot_count), max(c.spot_count), bool_and(c.is_new), (array_agg(c.batch))[1]
+      into n, m, k, b, v_b1 from public.copy_trip(v_src, array[upper(v_mail), v_bmail]) c;
+    v_ms := round(extract(epoch from clock_timestamp() - v_t) * 1000);
+    r := r || '給兩位朋友，景點數正確：' || case when n = 2 and m = v_pub and k = v_pub and b then '正常' else '失敗' end || chr(10);
+    r := r || '朋友收到後，站長看得到「給過誰」：' || case when (select count(*) from public.copy_trip_receivers(v_src)) = 2 then '正常' else '失敗' end || chr(10);
+    n := (select count(*) from trips where copy_batch = v_b1) + (select count(*) from spots where copy_batch = v_b1);
+    r := r || '站長看不到朋友那一份的內容：' || case when n = 0 then '正常' else '失敗' end || chr(10);
+
+    execute 'reset role';
+    select id into v_ta from trips where copy_batch = v_b1 and owner_email = v_mail;
+    select id into v_tb from trips where copy_batch = v_b1 and owner_email = v_bmail;
+    n := (select count(*) from spots c join spots o on o.id = c.copied_from where c.trip_id = v_ta and o.is_private)
+       + (select count(*) from trip_schedule where trip_id in (v_ta, v_tb))
+       + (select count(*) from trip_notes where trip_id = v_ta and (title = '測試不公開' or files <> '[]'::jsonb or not is_private))
+       + (select count(*) from spots where trip_id = v_ta and (status is distinct from 'want' or rating is not null))
+       + (select count(*) from day_spots x join trip_days d on d.id = x.day_id where d.trip_id = v_ta and x.is_done);
+    r := r || '沒有給出住宿、出發日、不公開的注意事項、附件、去過與評價：' || case when n = 0 then '正常' else '失敗' end || chr(10);
+    r := r || '公開的注意事項有給：' || case when (select count(*) from trip_notes where trip_id = v_ta)
+      = (select count(*) from trip_notes where trip_id = v_src and not is_private) then '正常' else '失敗' end || chr(10);
+    r := r || '天數和安排的順序、時間一樣：' || case when v_plan is not distinct from (
+        select string_agg(concat_ws(':', d.day_number, coalesce(x.zone_id::text, s.name), x.arrival_time, x.stay_minutes), ',' order by d.day_number, x.order_index, x.id)
+        from day_spots x join trip_days d on d.id = x.day_id left join spots s on s.id = x.spot_id where d.trip_id = v_ta)
+      and (select count(*) from trip_days where trip_id = v_ta) = (select count(*) from trip_days where trip_id = v_src)
+      then '正常' else '失敗' end || chr(10);
+    n := (select count(*) from spot_transport_routes q join spots s on s.id = q.origin_spot_id where s.trip_id = v_ta);
+    m := (select count(*) from spot_transport_routes q join spots s on s.id = q.origin_spot_id join spots e on e.id = q.destination_spot_id
+          where s.trip_id = v_src and e.trip_id = v_src and not s.is_private and not e.is_private);
+    r := r || '交通方式有給，和住宿有關的沒給：' || case when n = m and n > 0 then '正常' else '失敗' end || chr(10);
+    r := r || '站長的必去變成站長推薦：' || case when (select count(*) from spots where trip_id = v_ta and host_pick) = v_must
+      and (select host_pick from spots where trip_id = v_ta and copied_from = v_s1) then '正常' else '失敗' end || chr(10);
+    r := r || '朋友原本標的必去帶過去：' || case when exists (select 1 from spot_marks mk join spots c on c.id = mk.spot_id
+      where c.trip_id = v_ta and c.copied_from = v_s2 and mk.user_id = v_uid and mk.is_must) then '正常' else '失敗' end || chr(10);
+
+    -- 朋友拿到之後
+    perform set_config('request.jwt.claims', v_a, true);
+    execute 'set local role authenticated';
+    update trips set name = name where id = v_ta;
+    get diagnostics n = row_count;
+    update spots set note = '朋友改的' where trip_id = v_ta and copied_from = v_s2;
+    get diagnostics m = row_count;
+    k := (select count(*) from trips where id = v_tb) + (select count(*) from spots where trip_id = v_tb);
+    r := r || '朋友能改自己的，看不到另一位朋友的：' || case when n = 1 and m = 1 and k = 0 then '正常' else '失敗' end || chr(10);
+    execute 'reset role';
+    r := r || '站長的原行程完全沒變：' || case when v_sig = md5(concat(
+      (select string_agg(to_jsonb(s)::text, '' order by s.id) from spots s where s.trip_id = v_src),
+      (select string_agg(to_jsonb(d)::text, '' order by d.id) from trip_days d where d.trip_id = v_src),
+      (select string_agg(to_jsonb(x)::text, '' order by x.id) from day_spots x join trip_days d on d.id = x.day_id where d.trip_id = v_src),
+      (select string_agg(to_jsonb(o)::text, '' order by o.id) from trip_notes o where o.trip_id = v_src)))
+      then '正常' else '失敗' end || chr(10);
+
+    -- 一小時後站長加了一家店，補上給朋友
+    update trips set created_at = now() - interval '1 hour', copied_at = now() - interval '1 hour' where id = v_ta;
+    update spots set copied_at = now() - interval '1 hour' where trip_id = v_ta;
+    insert into spots (trip_id, name, address, lat, lng, status) values (v_src, '測試新店', '測試', 35.7, 139.7, 'want') returning id into v_new;
+    perform set_config('request.jwt.claims', v_admin, true);
+    execute 'set local role authenticated';
+    select count(*), min(c.spot_count), max(c.day_count), bool_or(c.is_new), (array_agg(c.trip_id))[1], (array_agg(c.batch))[1]
+      into n, m, k, b, v_x, v_b2 from public.copy_trip(v_src, array[v_mail], true) c;
+    r := r || '補上只多一家，加在原本那一份：' || case when n = 1 and m = 1 and k = 0 and not b and v_x = v_ta then '正常' else '失敗' end || chr(10);
+
+    -- 收回
+    n := public.undo_copy_trip(v_b1);
+    execute 'reset role';
+    r := r || '收回只收得到 10 分鐘內的，補過景點的舊行程還在：' || case
+      when not exists (select 1 from trips where id = v_tb) and exists (select 1 from trips where id = v_ta)
+       and (select count(*) from spots where trip_id = v_ta) = v_pub + 1 then '正常' else '失敗' end || chr(10);
+    execute 'set local role authenticated';
+    n := public.undo_copy_trip(v_b2);
+    execute 'reset role';
+    r := r || '收回補上的那一家：' || case when n = 1 and (select count(*) from spots where trip_id = v_ta) = v_pub then '正常' else '失敗' end || chr(10);
+    execute 'set local role authenticated';
+    begin
+      perform public.undo_copy_trip(v_b1);
+      r := r || '擋下超過 10 分鐘的收回：失敗' || chr(10);
+    exception when others then r := r || '擋下超過 10 分鐘的收回：' || case when sqlerrm like '%收不回%' then '正常' else '失敗 ' || sqlerrm end || chr(10);
+    end;
+
+    -- 只給必去、只給幾個
+    select c.spot_count, c.day_count into n, k from public.copy_trip(v_src, array[v_bmail], false, true, false) c;
+    select c.spot_count into m from public.copy_trip(v_src, array[v_bmail], false, true, true) c;
+    r := r || '只給必去；一起給天數時含固定的點：' || case when n = v_must and k = 0 and m = v_fix then '正常' else '失敗' end || chr(10);
+    select c.spot_count, c.day_count, c.trip_id into n, k, v_x
+      from public.copy_trip(v_src, array[v_bmail], false, p_spot_ids => array[v_s1, v_room]) c;
+    execute 'reset role';
+    m := (select count(*) from trip_days where trip_id = v_x) + (select count(*) from trip_notes where trip_id = v_x);
+    r := r || '只給選到的景點，不公開的略過：' || case when n = 1 and k = 0 and m = 0 then '正常' else '失敗' end || chr(10);
+    execute 'set local role authenticated';
+    begin
+      perform public.copy_trip(v_src, array[v_bmail], p_spot_ids => array[v_room]);
+      r := r || '擋下只選不公開的景點：失敗' || chr(10);
+    exception when others then r := r || '擋下只選不公開的景點：' || case when sqlerrm like '%都不公開%' then '正常' else '失敗 ' || sqlerrm end || chr(10);
+    end;
+    begin
+      perform public.copy_trip(v_src, array['nobody@example.test']);
+      r := r || '擋下給名單外的人：失敗' || chr(10);
+    exception when others then r := r || '擋下給名單外的人：' || case when sqlerrm like '%不在朋友名單%' then '正常' else '失敗 ' || sqlerrm end || chr(10);
+    end;
+    begin
+      perform public.copy_trip(v_ta, array[v_bmail]);
+      r := r || '擋下複製朋友的行程：失敗' || chr(10);
+    exception when others then r := r || '擋下複製朋友的行程：' || case when sqlerrm like '%找不到%' then '正常' else '失敗 ' || sqlerrm end || chr(10);
+    end;
+
+    -- 朋友自己複製，站長不會知道
+    execute 'reset role';
+    delete from trips where id = v_ta;
+    perform set_config('request.jwt.claims', v_a, true);
+    execute 'set local role authenticated';
+    select c.spot_count, c.trip_id, c.batch into n, v_x, v_b2 from public.copy_trip(v_src, array[v_mail]) c;
+    r := r || '朋友能複製成自己的，不標站長推薦：' || case when n = v_pub + 1 and v_b2 is null
+      and (select count(*) from spots where trip_id = v_x) = n
+      and (select count(*) from spots where trip_id = v_x and host_pick) = 0 then '正常' else '失敗' end || chr(10);
+    r := r || '朋友查不到給過誰：' || case when (select count(*) from public.copy_trip_receivers(v_src)) = 0 then '正常' else '失敗' end || chr(10);
+    begin
+      perform public.copy_trip(v_src, array[v_bmail]);
+      r := r || '擋下朋友給別人：失敗' || chr(10);
+    exception when others then r := r || '擋下朋友給別人：' || case when sqlerrm like '%只能複製給自己%' then '正常' else '失敗 ' || sqlerrm end || chr(10);
+    end;
+    begin
+      perform public.undo_copy_trip(v_b1);
+      r := r || '擋下朋友收回：失敗' || chr(10);
+    exception when others then r := r || '擋下朋友收回：' || case when sqlerrm like '%只有站長%' then '正常' else '失敗 ' || sqlerrm end || chr(10);
+    end;
+    perform set_config('request.jwt.claims', v_admin, true);
+    r := r || '站長不會知道朋友自己複製過：' || case when not exists
+      (select 1 from public.copy_trip_receivers(v_src) c where c.email = v_mail) then '正常' else '失敗' end || chr(10);
+
+    -- 協作者但不在朋友名單上、沒登入
+    execute 'reset role';
+    insert into trip_collaborators (trip_id, user_email, can_edit_itinerary) values (v_src, 'nobody@example.test', true);
+    perform set_config('request.jwt.claims', v_c, true);
+    execute 'set local role authenticated';
+    begin
+      perform public.copy_trip(v_src, array['nobody@example.test']);
+      r := r || '擋下不在名單上的協作者：失敗' || chr(10);
+    exception when others then r := r || '擋下不在名單上的協作者：' || case when sqlerrm like '%只能複製給自己%' then '正常' else '失敗 ' || sqlerrm end || chr(10);
+    end;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    execute 'set local role anon';
+    k := 0;
+    begin perform public.copy_trip(v_src, array[v_bmail]); exception when insufficient_privilege then k := k + 1; end;
+    begin perform public.copy_trip_receivers(v_src); exception when insufficient_privilege then k := k + 1; end;
+    begin perform public.undo_copy_trip(v_b1); exception when insufficient_privilege then k := k + 1; end;
+    r := r || '沒登入三個功能都不能用：' || case when k = 3 then '正常' else '失敗' end || chr(10);
+    raise exception 'undo';
+  exception when others then
+    if sqlerrm <> 'undo' then r := r || '測試中斷：' || sqlerrm || chr(10); end if;
+  end;
+  execute 'reset role';
+  v_after := concat_ws('/', (select count(*) from trips), (select count(*) from spots), (select count(*) from trip_days),
+    (select count(*) from day_spots), (select count(*) from spot_marks), (select count(*) from allowed_users));
+  r := r || '測試資料全部撤回：' || case when v_before = v_after then '正常' else '失敗' end || chr(10);
+  r := r || '（參考）給兩位朋友，每份 ' || coalesce(v_pub, 0) || ' 個景點，共花 ' || coalesce(v_ms, 0) || ' 毫秒';
+  perform set_config('copy.check', r, true);
+end $$;
+select unnest(string_to_array(current_setting('copy.check'), chr(10))) as 測試結果;
 ```
 
 ### 4.4 回復
