@@ -294,6 +294,8 @@ if (!session) {
 - **必去**(2026-12-25，`ZONE_SPEC.md` 第 1 階段)：每個帳號各自一份，存在 `spot_marks`，讀進 `Data.marks`(站長讀到全部人的，其他人只有自己的；訪客不送查詢；`null` 是沒讀到，按鈕與「我的必去」會藏起來)。`marks.ts` 是純函式，`mark-actions.ts` 是寫入；拿掉時刪掉那一列，那一列記著去過才改 `is_must`。能不能標用 `permissions.ts` 的 `canMark`(對應資料庫 `can_mark_spot`)，權限被收回的人仍可拿掉自己標過的。**不存進離線快取**
 - **`day_spots` 會有商圈的列**(2026-12-25)：`spot_id` 與 `zone_id` 二選一。行程頁的站序、站數、拖曳用 `store.ts` 的 `rowsOf()`(含商圈)，一站的名稱與位置用 `stopOf()`；`stopsOf()` 只有固定的點，用在走法與順路建議。**寫入順序一律用 `rowsOf()`／`nextIndex()`**，否則會和商圈的 `order_index` 撞在一起。AI 助手只重排景點，用 `plan.ts` 的 `reorderSpots`，商圈留在原位；當天有商圈時另給它 `stops_in_order`
 - **商圈**(2026-12-25，`ZONE_SPEC.md` 第 2 階段)：景點屬於哪一區**不存進資料庫**，由 `zone.ts` 依座標即時計算(範圍內最近的中心)，畫面用 `store.ts` 的 `zonesHere()` 取得，畫一次只呼叫一次。住宿與不公開的景點不屬於任何商圈，任何身份看到的都一樣。`view-zone.ts` 是商圈頁(網址 `zone=<id>`)，`zone-actions.ts` 是排進某一天，`zone-manage.ts` 是站長的新增、調整、刪除(編輯中的內容在 `state.draft`)。沒有景點落在商圈裡的行程，不出現任何商圈功能，分組維持依地區
+- **去過只能用 `store.ts` 的 `statusOf()` 判斷**(2026-12-25，`ZONE_SPEC.md` 5.1)，各畫面不可自己讀 `spots.status`：能編輯這一趟的人、訪客、不能標的人看共用的 `spots.status`；其他能標的人(朋友、收藏協作者)看自己的 `spot_marks.visited_at`，沒讀到標記時當成想去。規則是 `marks.ts` 的純函式。寫入走 `mark-actions.ts` 的 `actions.seen`；批次標去過與行程的「到了」只有可編輯的人能用，直接寫 `spots.status`。必去與去過在 `spot_marks` 同一列，`data.ts` 的 `saveMark` 只寫有改的那一欄，兩個都沒有才刪；權限被收回的人資料庫只准刪除，所以整列刪掉
+- **我在這裡**(2026-12-25，`ZONE_SPEC.md` 第 3 階段)：`here.ts` 是純函式(排序、太遠、不夠準)，`here-mode.ts` 是開關與重抓，`position.ts` 是取得座標的唯一入口(地圖的「我的位置」也用它)。不持續追蹤，只在按下、從背景回來(`refresh.ts` 的 `onBack`，10 秒內不重複)、標「到了」之後、按重新定位時抓；手指在捲動就等停下來才重排。**座標只放在 `here-mode.ts` 與 `map.ts` 的變數，不可放進 `state`、網址、快取或記錄**，離開那個商圈就清掉(`syncHere`)
 - **「已排進行程」有兩種**：`isPlanned` 含已排商圈裡的景點，用在篩選「還沒排」與總覽；`isScheduled` 只看單獨排進去的，用在地圖標不標連鎖店
 - **兩站之間有商圈時**只顯示中心的直線距離，不查走法；整天路線用中心座標(`MapPlace.at`)
 - **多張照片欄位共用 `photos.ts`**(2026-12-24):景點與走法的表單用 `photosHtml`／`mountPhotos`(選了就上傳到 `travel_images`,按儲存才寫進資料),縮圖列用 `thumbs`。收藏、優惠券、地鐵圖用同檔的 `photoField`(按儲存才上傳,中途放棄不留檔案)
@@ -336,7 +338,7 @@ if (!session) {
 | day_spots | 每天景點安排（關聯 trip_days + spots）；`is_done`＝到了(2026-12-23 新增欄位,畫面第 3 階段)；`zone_id`＝商圈，和 `spot_id` 二選一(2026-12-25) |
 | trip_notes | 行程注意事項，一則一列（2026-12-24）；`files`＝附件清單，`is_private`＝只給站長與行程協作者 |
 | zones | 商圈：中心點＋半徑，每個國家一份（2026-12-25）；全開讀、只有站長能寫 |
-| spot_marks | 個人標記，每個帳號對每個景點一列（2026-12-25）；`is_must`＝必去，`visited_at`＝去過（第 3 階段使用）；只有本人與站長讀得到 |
+| spot_marks | 個人標記，每個帳號對每個景點一列（2026-12-25）；`is_must`＝必去，`visited_at`＝去過（朋友各記各的，2026-12-25 起使用）；只有本人與站長讀得到 |
 | travel_coupons | 優惠券，全站共用（✅ UI 已上線）；`images`＝全部照片（2026-12-24） |
 | travel_subway_maps | 地鐵圖，全域分類庫（✅ 已調整，新增 category 欄位；trip_id 停用不刪，留待階段 9）；`images`＝全部照片（2026-12-24）；`files`＝文件清單（2026-12-24） |
 | trip_subway_categories | ✅ 已上線，行程關聯地鐵圖分類 |

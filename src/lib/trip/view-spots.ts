@@ -4,9 +4,9 @@ import { compareAreaGroups } from './area';
 import { directionsUrl } from './maps-url';
 import { fitAll, locate, panTo, showMarkers, zoomBy } from './map';
 import { closeSheets, openSheet, popSheet } from './sheet';
-import { countActiveFilters, filterSpots, groupSpots, MUST, NO_FILTERS, NO_TYPE, splitForMap, statusOf, type GroupBy, type SpotInfo } from './spot-filter';
-import { areaOfSpot, canEdit, colorOf, dayNumbersOf, emojiOf, groupBy, kindName, render, spotById, spotInfo, spotsOf, state, zonesHere } from './store';
-import { canMarkHere } from './mark-actions';
+import { countActiveFilters, filterSpots, groupSpots, MUST, NO_FILTERS, NO_TYPE, splitForMap, type GroupBy, type SpotInfo } from './spot-filter';
+import { areaOfSpot, canEdit, colorOf, dayNumbersOf, emojiOf, groupBy, kindName, render, spotById, spotInfo, spotsOf, state, statusOf, zonesHere } from './store';
+import { canMarkHere, hostPill } from './mark-actions';
 import type { Spot } from './types';
 import { openSchedule, openSpot } from './spot-detail';
 import { openSpotForm } from './spot-form';
@@ -144,6 +144,7 @@ function row(s: Spot, info: SpotInfo, by: GroupBy) {
     by !== 'area' ? `<span>${esc(areaOfSpot(s))}</span>` : '',
     s.is_private ? `<span>${icon('lock', 'ta-mini')}不公開</span>` : '',
     statusOf(s) === 'visited' ? '<span class="ta-pill ta-ok">去過了</span>' : '',
+    hostPill(s),
     days.length ? `<span class="ta-pill">第 ${days.join('、')} 天</span>` : '',
   ].join('');
   return `<li class="ta-spot${picked ? ' ta-sel' : ''}${state.currentId === id ? ' ta-cur' : ''}" data-s="${esc(id)}">

@@ -1,7 +1,6 @@
 // 選取多個景點之後的動作。
 import { deleteSpots, updateSpots, type SpotInput } from './data';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { statusOf } from './spot-filter';
 import { removeSpots, render, spotById, state, upsertSpots } from './store';
 import { openSchedule } from './spot-detail';
 import { moveTargets, moveWithUndo } from './spot-move';
@@ -34,7 +33,7 @@ function applyToSelection(what: string, message: (n: number) => string, changes:
   const ids = spots.map((s) => String(s.id));
   const before = spots.map((s) => ({
     id: String(s.id),
-    values: Object.fromEntries(keys.map((k) => [k, k === 'status' ? statusOf(s) : k === 'is_private' ? s.is_private === true : (s[k as keyof Spot] ?? null)])) as SpotInput,
+    values: Object.fromEntries(keys.map((k) => [k, k === 'status' ? s.status || 'want' : k === 'is_private' ? s.is_private === true : (s[k as keyof Spot] ?? null)])) as SpotInput,
   }));
   return runWrite(what, async () => upsertSpots(await updateSpots(ids, changes)), button).then((ok) => {
     if (!ok) return false;

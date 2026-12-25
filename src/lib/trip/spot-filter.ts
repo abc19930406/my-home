@@ -29,9 +29,8 @@ export interface SpotInfo {
   zone: (s: Spot) => string; // 不在商圈裡回傳 ''
   isChain: (s: Spot) => boolean;
   isMust: (s: Spot) => boolean; // 自己標的必去
+  status: (s: Spot) => 'want' | 'visited'; // 這個身份看到的去過沒
 }
-
-export const statusOf = (s: Spot) => s.status || 'want';
 
 // 搜尋時忽略其他篩選條件
 export function filterSpots(spots: Spot[], f: Filters, info: SpotInfo): Spot[] {
@@ -43,7 +42,7 @@ export function filterSpots(spots: Spot[], f: Filters, info: SpotInfo): Spot[] {
   }
   return spots.filter(
     (s) =>
-      (f.status === 'all' || statusOf(s) === f.status) &&
+      (f.status === 'all' || info.status(s) === f.status) &&
       (!f.typeId || (f.typeId === MUST ? info.isMust(s) : f.typeId === NO_TYPE ? !s.spot_type_id : String(s.spot_type_id) === f.typeId)) &&
       (!f.subId || String(s.spot_subtype_id) === f.subId) &&
       (!f.area || info.area(s) === f.area) &&
@@ -70,7 +69,7 @@ export function splitForMap(spots: Spot[], info: SpotInfo, options: { showChain:
 // 行程頁從地圖挑：想去的、有座標的、那一天還沒有的；連鎖店的規則和景點頁一樣
 export const pickable = (spots: Spot[], inDay: Set<string>, info: SpotInfo, showChain: boolean): Spot[] =>
   splitForMap(
-    spots.filter((s) => statusOf(s) === 'want' && !inDay.has(String(s.id))),
+    spots.filter((s) => info.status(s) === 'want' && !inDay.has(String(s.id))),
     info,
     { showChain, searching: false, currentId: null }
   ).shown;

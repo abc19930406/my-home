@@ -89,7 +89,7 @@ export function canEditTrip(identity: Identity, tripId: string | null | undefine
 
 // ---- 必去(ZONE_SPEC 第 5 章；資料庫端是 can_mark_spot) ----
 
-interface MarkTrip {
+export interface MarkTrip {
   id: unknown;
   country_id?: string | null;
 }
@@ -100,6 +100,10 @@ export function canMarkIn(identity: Identity, trip: MarkTrip | null): boolean {
   if (identity.isAdmin || identity.allowed) return true;
   return !!trip && (identity.tripIds.includes(String(trip.id)) || (!!trip.country_id && identity.countryIds.includes(String(trip.country_id))));
 }
+
+// 去過記在自己那一份(5.1)：能標的人裡，不能編輯這一趟的。可編輯的人共用景點上的紀錄，不能標的人只看
+export const keepsOwnVisits = (identity: Identity, trip: MarkTrip | null): boolean =>
+  canMarkIn(identity, trip) && !canEditTrip(identity, trip && String(trip.id));
 
 export const canMark = (identity: Identity, spot: { trip_id: string | null; is_private?: boolean | null }, trip: MarkTrip | null): boolean =>
   canMarkIn(identity, trip) && (!spot.is_private || canEditTrip(identity, spot.trip_id));

@@ -62,33 +62,34 @@ async function writeDone(stopId: string, done: boolean, status: Spot['status'] |
   }
 }
 
-function setDone(stopId: string, done: boolean, el?: HTMLElement) {
+export function setDone(stopId: string, done: boolean, el?: HTMLElement): Promise<boolean> {
   const x = stopById(stopId);
-  if (!x) return;
+  if (!x) return Promise.resolve(false);
   const spot = spotById(x.spot_id);
   const old = spot ? spot.status || 'want' : null;
   // 到了：想去的改成去過了。改回還沒到：別天也沒到過同一個景點，才改回想去
   const elsewhere = state.data.daySpots.some((d) => d.is_done && String(d.id) !== stopId && String(d.spot_id) === String(x.spot_id));
   const status = done ? (old === 'want' ? 'visited' : null) : old === 'visited' && !elsewhere ? 'want' : null;
-  void runWrite(done ? '記錄到了' : '改回還沒到', () => writeDone(stopId, done, status), el).then((ok) => {
-    if (!ok) return;
+  return runWrite(done ? '記錄到了' : '改回還沒到', () => writeDone(stopId, done, status), el).then((ok) => {
+    if (!ok) return false;
     if (done) {
       const panel = $('.ta-panel');
       if (panel) panel.scrollTop = 0;
     }
     const message = !done ? '改回還沒到' : x.zone_id != null ? `${stopName(x)}逛完了` : `到「${stopName(x)}」了`;
     toast(message, () => void runWrite('復原', () => writeDone(stopId, !done, status ? old : null)));
+    return true;
   });
 }
 
-actions.arrive = (id, el) => setDone(id, true, el);
+actions.arrive = (id, el) => void setDone(id, true, el);
 actions['stop-done'] = (id) => {
   popSheet(1);
-  setDone(id, true);
+  void setDone(id, true);
 };
 actions['stop-undone'] = (id) => {
   popSheet(1);
-  setDone(id, false);
+  void setDone(id, false);
 };
 
 // ---- 每一站的選單 ----

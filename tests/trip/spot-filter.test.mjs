@@ -18,6 +18,7 @@ const info = {
   zone: (s) => s.zone ?? '',
   isChain: (s) => !!s.chain,
   isMust: (s) => !!s.must,
+  status: (s) => s.status || 'want',
 };
 const ids = (list) => list.map((s) => s.id);
 const run = (f) => ids(filterSpots(spots, { ...NO_FILTERS, ...f }, info));

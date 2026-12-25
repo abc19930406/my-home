@@ -2,14 +2,13 @@
 import { deleteDaySpots, deleteDays, deleteSpots, insertDays, insertDaySpots, updateSpots } from './data';
 import { between, formatDistance, nearby } from './geo';
 import { directionsUrl, searchUrl } from './maps-url';
-import { isMust, showMustButton } from './mark-actions';
+import { canSeen, hostPill, isMust, ratingText, showMustButton } from './mark-actions';
 import { othersWhoWant } from './marks';
 import { thumbs } from './photos';
 import { closeSheets, confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { statusOf } from './spot-filter';
 import {
   areaOfSpot, asNewRows, canEdit, dayNumbersOf, daysOf, emojiOf, isChain, isLodging, nextIndex, removeDaySpots, removeSpots,
-  render, rowsOf, spotById, spotsOf, state, stopCount, stopOf, stopsOf, subtypeOf, typeName, typeOf, upsertSpots, writeUrl, zonesHere,
+  render, rowsOf, spotById, spotsOf, state, statusOf, stopCount, stopOf, stopsOf, subtypeOf, typeName, typeOf, tracksOwn, upsertSpots, writeUrl, zonesHere,
 } from './store';
 import { openSpotForm } from './spot-form';
 import type { Spot } from './types';
@@ -23,7 +22,6 @@ const RATINGS: [string, string][] = [
   ['maybe', '去過，有空可去'],
   ['not_recommend', '去過，不推'],
 ];
-const RATING_SHORT: Record<string, string> = { recommend: '推薦', maybe: '有空可去', not_recommend: '不推' };
 
 const opened: string[] = []; // 詳情可以一層層點進附近景點
 
@@ -68,7 +66,8 @@ function detailView(id: string) {
     `<span class="ta-pill ta-g">${esc(areaOfSpot(s))}</span>`,
     days.length ? `<span class="ta-pill">排在第 ${days.join('、')} 天</span>` : '',
     s.is_private ? `<span class="ta-pill ta-g">${icon('lock')} 只有站長和協作者看得到</span>` : '',
-    statusOf(s) === 'visited' ? `<span class="ta-pill ta-ok">去過了${s.rating ? `・${RATING_SHORT[s.rating] ?? ''}` : ''}</span>` : '',
+    statusOf(s) === 'visited' ? `<span class="ta-pill ta-ok">去過了${tracksOwn(s) ? '' : ratingText(s, '・')}</span>` : '',
+    hostPill(s),
   ].join('');
 
   const facts = [
@@ -78,9 +77,16 @@ function detailView(id: string) {
     s.address ? `<button type="button" data-a="copy" data-v="${esc(id)}">${icon('map-pin')}<p>${esc(s.address)}</p>${icon('copy')}</button>` : '',
   ].join('');
 
-  const current = statusOf(s) === 'want' ? 'want' : s.rating;
-  const rating = edit
-    ? `<p class="ta-lab">去過了嗎？</p><div class="ta-wrap">${RATINGS.map(([key, label]) => chip(label, 'rate', key, current === key)).join('')}</div>`
+  const seen = statusOf(s) === 'visited';
+  const current = seen ? s.rating : 'want';
+  // 朋友記自己的，沒有評價
+  const choices = edit
+    ? RATINGS.map(([key, label]) => chip(label, 'rate', key, current === key))
+    : canSeen(s)
+      ? [chip('想去', seen ? 'seen' : '', id, !seen), chip('去過', seen ? '' : 'seen', id, seen)]
+      : [];
+  const rating = choices.length
+    ? `<p class="ta-lab">去過了嗎？</p><div class="ta-wrap">${choices.join('')}</div>${edit ? '' : '<p class="ta-sub ta-mt8">這是你自己的，只有你和站長看得到</p>'}`
     : '';
 
   const others = spotsOf(s.trip_id).filter((x) => String(x.id) !== String(id) && !isChain(x) && x.lat != null && x.lng != null);

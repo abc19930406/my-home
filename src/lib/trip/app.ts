@@ -5,6 +5,7 @@ import { initLogin } from './login';
 import { initMap } from './map';
 import { openPickStack, selectPick } from './map-pick';
 import { GUEST, resolveIdentity } from './permissions';
+import { syncHere } from './here-mode';
 import { initRefresh } from './refresh';
 import { closeSheets, hideToast, initSheets, refreshSheets, syncHistory, toast, usePages } from './sheet';
 import {
@@ -82,6 +83,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     (state.identity.role === 'stranger' ? '<div class="ta-offline" role="status"><span>這個帳號沒有被邀請，可以繼續瀏覽。</span></div>' : '');
 
   function render() {
+    syncHere();
     // 重畫後把焦點放回原本的按鈕(鍵盤操作)
     const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-el="view"] [data-a], [data-el="tabs"] [data-a], [data-el="rail"] [data-a], [data-el="top"] [data-a]');
     const selector = focused ? `[data-a="${focused.dataset.a}"]${focused.dataset.v !== undefined ? `[data-v="${CSS.escape(focused.dataset.v)}"]` : ''}` : '';

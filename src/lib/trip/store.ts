@@ -1,11 +1,11 @@
 // /trip 的畫面狀態、查詢、網址同步與離線快取。
 import { initialSelection, sortTrips } from '../trip-order';
 import { areaOf } from './area';
-import { myMustIds } from './marks';
+import { myMarks, myMustIds, statusFor, tracksOwn as tracksOwnFor } from './marks';
 import { canEditTrip, GUEST, type Identity } from './permissions';
 import { todayDayNumber } from './plan';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
-import type { Data, DaySpot, Route, Spot, SpotSubtype, SpotType, Trip, TripDay, Zone } from './types';
+import type { Data, DaySpot, Route, Spot, SpotMark, SpotSubtype, SpotType, Trip, TripDay, Zone } from './types';
 import { spotPoint, zoneBook, zonePoint, type Mood, type ZoneBook } from './zone';
 import type { LatLng } from './geo';
 
@@ -149,6 +149,20 @@ export function areaOfSpot(s: Spot): string {
   return area;
 }
 
+// ---- 必去與去過 ----
+
+let mine: { marks: SpotMark[] | null; userId: string | null; map: Map<string, SpotMark> } | null = null;
+// 自己標在這個景點上的。marks 每次寫入都換新陣列，沒換就不重建
+export function mineOn(spotId: unknown): SpotMark | null {
+  const { marks } = state.data;
+  const { userId } = state.identity;
+  if (mine?.marks !== marks || mine.userId !== userId) mine = { marks, userId, map: myMarks(marks, userId) };
+  return mine.map.get(String(spotId)) ?? null;
+}
+export const tracksOwn = (s: Spot) => tracksOwnFor(state.identity, s, tripById(s.trip_id), mineOn(s.id));
+// 去過沒的唯一入口，各畫面不可自己讀 spots.status
+export const statusOf = (s: Spot) => statusFor(tracksOwn(s), s, mineOn(s.id));
+
 // 沒有任何商圈的行程一律依地區
 export function groupBy(book: ZoneBook = zonesHere()): GroupBy {
   const by = state.by ?? 'zone';
@@ -171,6 +185,7 @@ export function spotInfo(book: ZoneBook = zonesHere()): SpotInfo {
     isPlanned: (s) => scheduled.has(String(s.id)) || covered.has(String(s.id)),
     zone: (s) => book.of(s)?.name ?? '',
     isMust: (s) => must.has(String(s.id)),
+    status: statusOf,
     isChain,
   };
 }

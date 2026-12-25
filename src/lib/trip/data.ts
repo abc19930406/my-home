@@ -173,21 +173,24 @@ export async function fetchDaySpots(dayId: string): Promise<DaySpot[]> {
   return data || [];
 }
 
-// ---- 必去 ----
+// ---- 必去與去過 ----
 
-// 拿掉時刪掉那一列；那一列還記著去過就只改 is_must。回傳留下來的那一列
-export async function saveMust(userId: string, spotId: string, on: boolean, current: SpotMark | null): Promise<SpotMark | null> {
+export type MarkChange = { is_must: boolean } | { visited_at: string | null };
+
+// 必去與去過在同一列，只寫有改的那一欄；兩個都沒有了才刪掉。allowed 是現在還能不能標：
+// 權限被收回的人資料庫只准刪除，所以整列刪掉。回傳留下來的那一列
+export async function saveMark(userId: string, spotId: string, change: MarkChange, current: SpotMark | null, allowed: boolean): Promise<SpotMark | null> {
   const table = supabase.from('spot_marks');
-  const updated_at = new Date().toISOString();
-  if (on) {
+  const next = { is_must: !!current?.is_must, visited_at: current?.visited_at ?? null, ...change };
+  if (allowed && (next.is_must || next.visited_at)) {
     // user_email 由資料庫從登入資料填
-    const row = { user_id: userId, spot_id: spotId, is_must: true, updated_at };
+    const row = { user_id: userId, spot_id: spotId, ...change, updated_at: new Date().toISOString() };
     return expect<SpotMark>(await table.upsert([row], { onConflict: 'user_id,spot_id' }).select('*'), 1)[0];
   }
-  if (current?.visited_at) {
-    return expect<SpotMark>(await table.update({ is_must: false, updated_at }).eq('user_id', userId).eq('spot_id', spotId).select('*'), 1)[0];
-  }
-  expect(await table.delete().eq('user_id', userId).eq('spot_id', spotId).select('spot_id'), 1);
+  let gone = table.delete().eq('user_id', userId).eq('spot_id', spotId);
+  // 別的裝置剛標了另一個就不刪(0 筆會當成失敗並重讀)
+  if (allowed) gone = 'is_must' in change ? gone.is('visited_at', null) : gone.eq('is_must', false);
+  expect(await gone.select('spot_id'), 1);
   return null;
 }
 

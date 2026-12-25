@@ -15,6 +15,10 @@ const TRIES = 6; // 剛回來時網路常常還沒接上，隔幾秒再試
 // quiet 讀取：ready() 為 false 時不套用結果；讀取失敗時畫面維持原狀
 export type QuietLoad = (ready: () => boolean) => Promise<'ok' | 'failed' | 'skipped'>;
 
+// 從背景回到畫面時要做的事
+const backs: (() => void)[] = [];
+export const onBack = (fn: () => void) => void backs.push(fn);
+
 export function initRefresh(load: QuietLoad) {
   const assets = assetsIn(document.documentElement.outerHTML);
   let tries = 0;
@@ -62,6 +66,7 @@ export function initRefresh(load: QuietLoad) {
   // 回到畫面：看資料放了多久，不看「何時離開」。手機從主畫面開啟時，離開的事件可能等回來才送達，甚至沒有
   function back() {
     if (away()) return;
+    for (const fn of backs) fn();
     if (Date.now() - state.loadedAt > STALE) {
       due = true;
       tries = TRIES;

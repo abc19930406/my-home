@@ -5,10 +5,10 @@ import { fitAll } from './map';
 import { suggestNearby } from './plan';
 import { openSheet, toast } from './sheet';
 import { openSpotForm } from './spot-form';
-import { filterSpots, NO_FILTERS, statusOf } from './spot-filter';
+import { filterSpots, NO_FILTERS } from './spot-filter';
 import {
   areaOfSpot, asNewRows, daysOf, emojiOf, isChain, isLodging, nextIndex, removeDaySpots, rowsOf, spotById, spotInfo, spotsOf, state,
-  stopOf, stopsOf, upsertDaySpots, zonesHere, type Stop,
+  statusOf, stopOf, stopsOf, upsertDaySpots, zonesHere, type Stop,
 } from './store';
 import type { Spot, TripDay } from './types';
 import { $, actions, empty, esc, icon } from './ui';

@@ -1,6 +1,7 @@
 // 全頁唯一的 Google 地圖實例：行程與景點共用，切換時換標記、不重建。
 import { cluster, fromWorldPixel, isStacked, worldPixel } from './cluster';
 import { initialViewPoints, type LatLng } from './geo';
+import { getPosition } from './position';
 import { circleEdges } from './zone';
 
 export interface Marker extends LatLng {
@@ -139,6 +140,7 @@ export async function initMap(el: HTMLElement, on: Handlers) {
     pendingFit = null;
   }
   redraw();
+  if (me) showMe(me); // 地圖還沒載好就先抓到位置
 }
 
 const visible = () => container.clientWidth > 40 && container.clientHeight > 40;
@@ -424,27 +426,23 @@ function bindLongPress(el: HTMLElement) {
   }, true);
 }
 
+let me: LatLng | null = null;
 let meMarker: any = null;
-let denied = false;
 
-// 按了才要求定位權限；被拒絕就說明一次，不再重複詢問
-export function locate() {
-  const refused = () => handlers.notice('沒有定位權限，地圖上不會顯示你的位置。要開啟請到瀏覽器的網站設定。');
-  if (denied || !navigator.geolocation) return refused();
-  navigator.geolocation.getCurrentPosition(
-    (position) => {
-      if (!map) return;
-      const at = { lat: position.coords.latitude, lng: position.coords.longitude };
-      if (meMarker) meMarker.map = null;
-      meMarker = new AdvancedMarker({ map, position: at, content: element('ta-me', ''), title: '我的位置' });
-      panTo(at, 15);
-    },
-    (error) => {
-      if (error.code === error.PERMISSION_DENIED) {
-        denied = true;
-        refused();
-      } else handlers.notice('現在抓不到你的位置，請稍後再試。');
-    },
-    { enableHighAccuracy: true, timeout: 10000 }
-  );
+// 我的位置的藍點，null 是拿掉
+export function showMe(at: LatLng | null) {
+  me = at;
+  if (meMarker) meMarker.map = null;
+  meMarker = me && map ? new AdvancedMarker({ map, position: me, content: element('ta-me', ''), title: '我的位置', zIndex: 9999 }) : null;
+}
+
+// 按了才要求定位權限
+export async function locate() {
+  try {
+    const { at } = await getPosition();
+    showMe(at);
+    panTo(at, 15);
+  } catch (reason) {
+    handlers.notice(reason === 'failed' ? '現在抓不到你的位置，請稍後再試。' : '沒有定位權限，地圖上不會顯示你的位置。要開啟請到瀏覽器的網站設定。');
+  }
 }

@@ -7,10 +7,10 @@ import { isMust } from './mark-actions';
 import { showPlan, type Circle, type PlanLine, type PlanMark } from './map';
 import { notesOf } from './notes';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
-import { filterSpots, NO_FILTERS, statusOf } from './spot-filter';
+import { filterSpots, NO_FILTERS } from './spot-filter';
 import {
   areaOfSpot, canEdit, daysOf, emojiOf, kindName, render, routesBetween, rowsOf, spotInfo, spotsOf,
-  startDateOf, state, stopCount, stopOf, todayOf, zonesHere, type Stop,
+  startDateOf, state, statusOf, stopCount, stopOf, todayOf, zonesHere, type Stop,
 } from './store';
 import './start-date';
 import './stop-actions';
@@ -167,7 +167,7 @@ function nextCard(stops: DaySpot[], edit: boolean, book: ZoneBook) {
     const want = list.filter((p) => statusOf(p) === 'want');
     const must = want.filter(isMust).length;
     return `<section class="ta-nextcard"><p>現在這一區${x.arrival_time ? `，${String(x.arrival_time).slice(0, 5)} 開始` : ''}</p><h3>${esc(stop.name)}</h3><p>還有 ${want.length} 個想去的${must ? `，其中 ${must} 個必去` : ''}</p>
-<div><button type="button" class="ta-inv" data-a="zone" data-v="${esc(stop.id)}">${icon('list')}看這一區</button>${edit ? `<button type="button" data-a="arrive" data-v="${esc(x.id)}">${icon('check')}逛完了</button>` : ''}</div></section>`;
+<div><button type="button" class="ta-inv" data-a="zone-here" data-v="${esc(stop.id)}">${icon('current-location')}看下一家去哪</button>${edit ? `<button type="button" data-a="arrive" data-v="${esc(x.id)}">${icon('check')}逛完了</button>` : ''}</div></section>`;
   }
   const when = `下一站，第 ${i + 1} 站${x.arrival_time ? `，預計 ${String(x.arrival_time).slice(0, 5)}` : ''}`;
   const arrive = edit ? `<button type="button" data-a="arrive" data-v="${esc(x.id)}">${icon('check')}到了</button>` : '';
