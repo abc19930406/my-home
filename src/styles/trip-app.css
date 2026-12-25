@@ -523,6 +523,26 @@ a.ta-file:hover { background: var(--oak-soft); }
   .ta-toast { bottom: 24px; }
 }
 
+/* ---- 複製給朋友(give.ts) ---- */
+.ta-copytrip { margin-bottom: 14px; }
+.ta-who { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.ta-who > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ta-who small, .ta-rad small, .ta-friend small { display: block; font-size: 14px; color: var(--mute); overflow-wrap: anywhere; }
+.ta-rad { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ta-rad i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #a89880; margin-left: 2px; }
+.ta-rad[aria-checked='true'] i { border: 7px solid var(--red); }
+.ta-rad:disabled, .ta-friend:disabled { opacity: .45; }
+.ta-menu .ta-friend { grid-template-columns: auto minmax(0, 1fr); }
+.ta-friend + .ta-friend { border-top: 1px solid var(--line); }
+.ta-friend .ta-tick { margin: 0; }
+.ta-friend[aria-checked='true'] .ta-tick { background: var(--red); border-color: var(--red); }
+.ta-friend .ta-tick .ti { color: #fff; }
+.ta-givehint { margin: 16px 0 0 !important; }
+.ta-given li { display: flex; gap: 8px; padding: 6px 0; font-size: 17px; overflow-wrap: anywhere; }
+.ta-given .ti { color: var(--ok); font-size: 22px; }
+.ta-givelab { margin: 14px 0 6px !important; }
+.ta-givemsg { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--oak-soft); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; font: 15px/1.6 var(--sans); user-select: text; -webkit-user-select: text; }
+
 /* ---- 全螢幕看圖(photo-view.ts)：放在最後，蓋過手機與電腦的面板樣式 ---- */
 .ta-full .ta-sheet { inset: 0; width: auto; max-height: none; transform: none; border-radius: 0; background: #17100a; color: #fff; }
 .ta-full .ta-sheet > header { padding-top: calc(10px + env(safe-area-inset-top, 0px)); border-bottom: 0; }

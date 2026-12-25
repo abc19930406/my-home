@@ -6,7 +6,7 @@ import { canPick, pickFloat, pickMarkers } from './map-pick';
 import { isMust, seenButton } from './mark-actions';
 import { showPlan, type Circle, type PlanLine, type PlanMark } from './map';
 import { notesOf } from './notes';
-import { isHostTrip } from './own-trip';
+import { canStartOwn, isGiven, isHostTrip } from './own-trip';
 import { canOwnTrip } from './permissions';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
 import { filterSpots, NO_FILTERS } from './spot-filter';
@@ -74,14 +74,19 @@ function tripNote() {
   return `<button type="button" class="ta-notebar" data-a="trip-note"><b>注意事項</b>　${esc(titles.join('、'))}</button>`;
 }
 
-// 朋友的行程最上面說明這份是誰的
+// 總覽最上面：站長的行程可以複製；朋友的行程說明這份是誰的
 function tripTop() {
   const t = trip();
-  if (!t || isHostTrip(t)) return '';
+  if (!t) return '';
+  const button = (action: string, name: string, label: string) => `<button type="button" class="ta-ghost ta-w ta-copytrip" data-a="${action}">${icon(name)}${label}</button>`;
+  if (isHostTrip(t)) {
+    if (state.identity.isAdmin) return button('give', 'send', '複製給朋友');
+    return canStartOwn(state.identity) ? button('self-copy', 'copy', '複製成我的行程') : '';
+  }
   const text = state.identity.isAdmin
     ? `<b>這是${esc(ownerName(t))}的行程</b><br>他讓你看，你不能改。`
     : canEdit()
-      ? '這份是你的，可以隨意改，不會影響站長。住宿要自己加。'
+      ? `${isGiven(t) ? '<b>站長給你的行程</b><br>' : t.copied_from ? '<b>從站長的行程複製來的</b><br>' : ''}這份是你的，可以隨意改，不會影響站長。住宿要自己加。`
       : '這份是你的，但你目前不在朋友名單上，只能看不能改。';
   return `<p class="ta-hint">${text}</p>`;
 }

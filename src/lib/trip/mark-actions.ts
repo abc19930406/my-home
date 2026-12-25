@@ -1,6 +1,7 @@
 // 必去與去過的寫入：標、拿掉、復原(ZONE_SPEC 第 5 章)。
 import { saveMark, updateSpots, type MarkChange } from './data';
 import { relocate } from './here-mode';
+import { isHostTrip } from './own-trip';
 import { canEditTrip, canMark, canMarkIn } from './permissions';
 import { toast } from './sheet';
 import { mineOn, spotById, state, statusOf, tracksOwn, trip, tripById, upsertSpots } from './store';
@@ -56,7 +57,13 @@ export function seenButton(s: Spot): string {
 // 別人的參考：站長(或行程協作者)去過，自己的紀錄另外算
 const RATING_SHORT: Record<string, string> = { recommend: '推薦', maybe: '有空可去', not_recommend: '不推' };
 export const ratingText = (s: Spot, mark: string) => (s.rating && RATING_SHORT[s.rating] ? mark + RATING_SHORT[s.rating] : '');
-export const hostPill = (s: Spot) => (tracksOwn(s) && s.status === 'visited' ? `<span class="ta-pill ta-ok">站長去過${esc(ratingText(s, '，'))}</span>` : '');
+// 朋友的行程裡是站長給的推薦；站長的行程裡是站長去過沒
+export const hostPill = (s: Spot) =>
+  s.host_pick && !isHostTrip(tripById(s.trip_id))
+    ? '<span class="ta-pill">站長推薦</span>'
+    : tracksOwn(s) && s.status === 'visited'
+      ? `<span class="ta-pill ta-ok">站長去過${esc(ratingText(s, '，'))}</span>`
+      : '';
 
 actions.seen = (id, el) => {
   const s = spotById(id);

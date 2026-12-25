@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canStartOwn, isHostTrip, isMine, sameOwner, tripToOpen, whoSees, withoutTrips } from '../../src/lib/trip/own-trip.ts';
+import { canStartOwn, isGiven, isHostTrip, isMine, sameOwner, tripToOpen, whoSees, withoutTrips } from '../../src/lib/trip/own-trip.ts';
 import { canEditTrip, canMarkIn, canOwnTrip, GUEST, keepsOwnVisits, resolveIdentity } from '../../src/lib/trip/permissions.ts';
 import { tracksOwn } from '../../src/lib/trip/marks.ts';
 import { moveChoices } from '../../src/lib/trip/more.ts';
@@ -91,4 +91,18 @@ test('離線備存：拿掉一趟時，底下的資料一起拿掉', () => {
   assert.ok(!JSON.stringify({ ...left, zones: [] }).includes('"own"') && !JSON.stringify(left).includes('"b"'));
   assert.deepEqual([left.spots.length, left.days.length, left.daySpots.length, left.routes.length, left.notes.length, left.resources.tripCategories.length], [2, 1, 1, 1, 0, 1]);
   assert.equal(withoutTrips(data, () => false), data);
+});
+
+test('還沒打開過的「站長給的」最先開，自己複製的不算', () => {
+  const countries = [{ id: 'jp', name: '日本' }];
+  const mine = { ...own, id: 'mine', created_at: '2026-12-26', copied_from: 'host', copy_batch: null };
+  const gift1 = { ...own, id: 'g1', created_at: '2026-12-20', copy_batch: 'b1' };
+  const gift2 = { ...own, id: 'g2', created_at: '2026-12-21', copy_batch: 'b2' };
+  const list = [host, mine, gift1, gift2];
+  assert.deepEqual(list.map(isGiven), [false, false, true, true]);
+  assert.equal(isGiven({ ...host, copy_batch: 'x' }), false);
+  assert.equal(tripToOpen(true, list, countries, 'mine', []), 'g2');
+  assert.equal(tripToOpen(true, list, countries, 'mine', ['g2']), 'g1');
+  assert.equal(tripToOpen(true, list, countries, 'mine', ['g1', 'g2']), 'mine');
+  assert.equal(tripToOpen(false, list, countries, null, []), 'host');
 });

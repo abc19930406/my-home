@@ -2,7 +2,7 @@
 import { notesOf } from './notes';
 import { orphanSpots } from './manage';
 import { routesByPair, updatedText } from './more';
-import { isHostTrip } from './own-trip';
+import { canStartOwn, isHostTrip } from './own-trip';
 import { canOwnTrip } from './permissions';
 import { canEdit, spotsOf, state, trip } from './store';
 import { esc, menu } from './ui';
@@ -30,6 +30,8 @@ export function renderMore(frame: Frame) {
           ['transit', 'route', '交通方式', saved ? `存了 ${saved} 種走法` : '查兩個景點之間怎麼走'],
           (admin || !!resources?.coupons.length) && ['coupons', 'ticket', '優惠券', resources ? count(resources.coupons.length) : '讀取失敗'],
           (admin || !!resources?.maps.length) && ['subway', 'map-2', '地鐵圖', resources ? count(resources.maps.length) : '讀取失敗'],
+          admin && isHostTrip(t) && ['give', 'send', '複製給朋友', '他會有自己的一份，之後各改各的'],
+          isHostTrip(t) && canStartOwn(identity) && ['self-copy', 'copy', '複製成我的行程', '變成你自己的一份，可以隨意改'],
           canOwnTrip(identity, t) && ['trip-settings', 'settings', '行程設定', isHostTrip(t) ? '名稱、出發日、協作者' : '名稱、出發日、要不要給站長看'],
         ])
       : '',

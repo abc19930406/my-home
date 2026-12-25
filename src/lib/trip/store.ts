@@ -2,7 +2,7 @@
 import { sortTrips } from '../trip-order';
 import { areaOf } from './area';
 import { myMarks, myMustIds, statusFor, tracksOwn as tracksOwnFor } from './marks';
-import { isHostTrip, tripToOpen, withoutTrips } from './own-trip';
+import { isGiven, isHostTrip, tripToOpen, withoutTrips } from './own-trip';
 import { canEditTrip, GUEST, keepsOwnVisits, type Identity } from './permissions';
 import { todayDayNumber } from './plan';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
@@ -254,13 +254,19 @@ export function setTrip(id: string | null) {
   state.draft = null;
   state.items = freshItems(); // 收藏跟著行程換
   put('sessionStorage', GUEST_TRIP, null);
-  if (id && ownsTrips()) put('localStorage', lastTripKey(), id);
+  if (id && ownsTrips()) {
+    put('localStorage', lastTripKey(), id);
+    // 只記還在的，刪掉或收回的順便清掉
+    if (isGiven(tripById(id))) put('localStorage', openedKey(), JSON.stringify([...new Set([...openedTrips().filter((x) => tripById(x)), id])]));
+  }
 }
 
 // ---- 先開哪一趟(FRIEND_TRIP_SPEC 2.2) ----
 
 const GUEST_TRIP = 'trip-guest'; // 沒登入時自動打開的那一趟：登入後不算是他指定的
 const lastTripKey = () => `trip-last:${state.identity.userId ?? storedUserId()}`; // 只記編號，登出不清
+
+const openedKey = () => `trip-opened:${state.identity.userId ?? storedUserId()}`; // 打開過的「站長給的」
 
 type StoreName = 'localStorage' | 'sessionStorage'; // 禁用時連讀取 window.localStorage 都會出錯，要包在 try 裡
 function put(store: StoreName, key: string, value: string | null) {
@@ -289,8 +295,17 @@ function storedUserId(): string | null {
   }
 }
 
+function openedTrips(): string[] {
+  try {
+    const list = JSON.parse(take('localStorage', openedKey()) || '[]');
+    return Array.isArray(list) ? list.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function openFirstTrip() {
-  setTrip(tripToOpen(ownsTrips(), trips(), state.data.countries, take('localStorage', lastTripKey())));
+  setTrip(tripToOpen(ownsTrips(), trips(), state.data.countries, take('localStorage', lastTripKey()), openedTrips()));
   if (!state.identity.userId) put('sessionStorage', GUEST_TRIP, state.tripId);
 }
 

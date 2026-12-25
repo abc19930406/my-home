@@ -17,6 +17,9 @@ export const isMine = (identity: Pick<Identity, 'email'>, trip: Pick<OwnedTrip, 
 export const sameOwner = (a: Pick<OwnedTrip, 'owner_email'> | null | undefined, b: Pick<OwnedTrip, 'owner_email'> | null | undefined): boolean =>
   (a?.owner_email || null) === (b?.owner_email || null);
 
+// 站長給的：copy_batch 只有站長給的才有，朋友自己複製的沒有
+export const isGiven = (trip: Pick<Trip, 'owner_email' | 'copy_batch'> | null | undefined): boolean => !isHostTrip(trip) && !!trip?.copy_batch;
+
 export const ONLY_ME = '網站上只有你看得到';
 // 「誰看得到」的說明：站長的行程用原本的文字，朋友自己的一律只有本人
 export const whoSees = (trip: Pick<OwnedTrip, 'owner_email'> | null | undefined, hostText: string): string => (isHostTrip(trip) ? hostText : ONLY_ME);
@@ -24,14 +27,16 @@ export const whoSees = (trip: Pick<OwnedTrip, 'owner_email'> | null | undefined,
 // 朋友名單上的人可以開自己的行程；站長的一律是公開行程
 export const canStartOwn = (identity: Pick<Identity, 'email' | 'isAdmin' | 'allowed'>): boolean => identity.allowed && !identity.isAdmin && !!identity.email;
 
-// 網址沒指定時先開哪一趟：上次開的 → 自己最新的一趟 → 站長的預設行程。
+// 網址沒指定時先開哪一趟：還沒打開過的「站長給的」 → 上次開的 → 自己最新的一趟 → 站長的預設行程。
 // own 是「有自己的行程可看」的人，其他人維持站長的預設行程
-export function tripToOpen(own: boolean, trips: Trip[], countries: Data['countries'], last: string | null): string | null {
+export function tripToOpen(own: boolean, trips: Trip[], countries: Data['countries'], last: string | null, opened: string[] = []): string | null {
   if (own) {
+    const newestFirst = trips.filter((t) => !isHostTrip(t)).sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
+    const gift = newestFirst.find((t) => isGiven(t) && !opened.includes(String(t.id)));
+    if (gift) return String(gift.id);
     const before = trips.find((t) => String(t.id) === last);
     if (before) return String(before.id);
-    const newest = trips.filter((t) => !isHostTrip(t)).sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))[0];
-    if (newest) return String(newest.id);
+    if (newestFirst.length) return String(newestFirst[0].id);
   }
   const { tripId } = initialSelection(trips, countries);
   return tripId == null ? null : String(tripId);

@@ -20,6 +20,8 @@ export interface Trip {
   created_at?: string | null;
   owner_email?: string | null; // 空白＝站長的行程；有信箱＝那位朋友自己的
   share_with_host?: boolean | null; // 朋友讓站長也看得到(只能看)
+  copied_from?: string | null; // 從站長的哪一趟複製來的
+  copy_batch?: string | null; // 站長給的才有值；朋友自己複製的是空的
 }
 
 export interface SpotType {
@@ -54,6 +56,7 @@ export interface Spot {
   rating?: Rating | null;
   images?: string[] | null;
   created_at?: string | null;
+  host_pick?: boolean | null; // 站長給的行程裡，站長標了必去
 }
 
 export interface TripDay {

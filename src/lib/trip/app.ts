@@ -21,6 +21,7 @@ import './item-form';
 import './item-sheet';
 import './resources';
 import { setAccessToken } from './ai';
+import './give';
 import './notes';
 import './trip-delete';
 import './trip-settings';

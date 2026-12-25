@@ -5,8 +5,9 @@ import { directionsUrl } from './maps-url';
 import { fitAll, locate, panTo, showMarkers, zoomBy } from './map';
 import { closeSheets, openSheet, popSheet } from './sheet';
 import { countActiveFilters, filterSpots, groupSpots, MUST, NO_FILTERS, NO_TYPE, splitForMap, type GroupBy, type SpotInfo } from './spot-filter';
-import { areaOfSpot, canEdit, colorOf, dayNumbersOf, emojiOf, groupBy, kindName, render, spotById, spotInfo, spotsOf, state, statusOf, zonesHere } from './store';
+import { areaOfSpot, canEdit, colorOf, dayNumbersOf, emojiOf, groupBy, kindName, render, spotById, spotInfo, spotsOf, state, statusOf, trip, zonesHere } from './store';
 import { canMarkHere, hostPill } from './mark-actions';
+import { isHostTrip } from './own-trip';
 import type { Spot } from './types';
 import { openSchedule, openSpot } from './spot-detail';
 import { openSpotForm } from './spot-form';
@@ -197,6 +198,7 @@ ${edit && list.length ? `<button type="button" data-a="select-mode">${state.sele
 const BULK: [string, string, string][] = [
   ['bulk-day', 'calendar-plus', '排進某天'],
   ['bulk-move', 'arrow-right-circle', '搬到別趟'],
+  ['bulk-give', 'send', '給朋友'],
   ['bulk-type', 'category', '改類型'],
   ['bulk-done', 'circle-check', '標成去過'],
   ['bulk-delete', 'trash', '刪除'],
@@ -206,7 +208,7 @@ function renderFloat(float: HTMLElement, all: Spot[]) {
   if (state.selection) {
     const n = state.selection.size;
     float.innerHTML = `<div class="ta-bulk"><p><span>已選 ${n} 個</span><button type="button" data-a="select-mode">取消</button></p>
-${BULK.filter(([a]) => a !== 'bulk-move' || moveTargets(state.tripId).length).map(([a, i, label]) => `<button type="button" data-a="${a}"${n ? '' : ' disabled'}>${icon(i)}${label}</button>`).join('')}</div>`;
+${BULK.filter(([a]) => (a === 'bulk-move' ? moveTargets(state.tripId).length > 0 : a !== 'bulk-give' || (state.identity.isAdmin && isHostTrip(trip())))).map(([a, i, label]) => `<button type="button" data-a="${a}"${n ? '' : ' disabled'}>${icon(i)}${label}</button>`).join('')}</div>`;
     return;
   }
   if (!all.length) {

@@ -2,7 +2,7 @@
 // 朋友另有「我的行程」，可以開自己的(FRIEND_TRIP_SPEC 2.1)。
 import { nextSortOrder } from '../trip-order';
 import { insertDays, insertSchedule, insertTrip, updateTrip } from './data';
-import { canStartOwn, isHostTrip, ONLY_ME } from './own-trip';
+import { canStartOwn, isGiven, isHostTrip, ONLY_ME } from './own-trip';
 import { closeSheets, openSheet, popSheet, toast } from './sheet';
 import { daysOf, hostTrips, ownerName, ownsTrips, render, setTrip, spotsOf, state, tripById, trips, setStartDate } from './store';
 import type { Trip } from './types';
@@ -19,7 +19,7 @@ function switcherView() {
     const here = String(t.id) === String(state.tripId);
     const order = admin && isHostTrip(t);
     return `<div class="ta-trw${here ? ' ta-on' : ''}"><button type="button" class="ta-tr" data-a="go-trip" data-v="${esc(t.id)}"><span>${esc(t.emoji || '🧳')}</span>
-<span><span class="ta-nm">${esc(t.name)}</span><span class="ta-mt">${days ? `${days} 天、` : '還沒排天數、'}${spotsOf(t.id).length} 個景點${admin && t.is_default ? ' <span class="ta-pill ta-g">預設</span>' : ''}${admin && !isHostTrip(t) ? ` <span class="ta-pill ta-g">${esc(ownerName(t))}</span>` : ''}</span></span>${here ? icon('check') : '<span></span>'}</button>
+<span><span class="ta-nm">${esc(t.name)}</span><span class="ta-mt">${days ? `${days} 天、` : '還沒排天數、'}${spotsOf(t.id).length} 個景點${admin && t.is_default ? ' <span class="ta-pill ta-g">預設</span>' : ''}${admin && !isHostTrip(t) ? ` <span class="ta-pill ta-g">${esc(ownerName(t))}</span>` : ''}${owns && isGiven(t) ? ' <span class="ta-pill ta-ok">站長給的</span>' : ''}</span></span>${here ? icon('check') : '<span></span>'}</button>
 ${order ? `<button type="button" class="ta-addd ta-muted" data-a="trip-menu" data-v="${esc(t.id)}" aria-label="${esc(t.name)} 的順序與預設">${icon('dots-vertical')}</button>` : ''}</div>`;
   };
   const groups = state.data.countries.map((c) => {
