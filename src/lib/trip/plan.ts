@@ -44,6 +44,20 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
+// 一天裡景點和商圈混排。景點照 ids 的新順序放進原本景點佔的位置，商圈留在原位
+export function reorderSpots<T extends { id: unknown; spot_id: unknown }>(rows: T[], ids: string[]): T[] {
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
+  let next = 0;
+  return rows.map((r) => (r.spot_id == null ? r : byId.get(ids[next++])!));
+}
+
+// 插到第 position 個景點(從 1 起算，不算商圈)的前面；沒給或超過就放最後
+export function insertSpotAt<T extends { spot_id: unknown }, N>(rows: T[], made: N, position?: unknown): (T | N)[] {
+  const target = position == null ? undefined : rows.filter((r) => r.spot_id != null)[Math.max(0, Number(position) - 1)];
+  const at = target ? rows.indexOf(target) : rows.length;
+  return [...rows.slice(0, at), made, ...rows.slice(at)];
+}
+
 // 順路還可以去：離某一站 1,200 公尺內，由近到遠最多 8 筆；after 是最近的那一站(插在它後面)
 export function suggestNearby<S extends LatLng, C extends LatLng>(stops: S[], candidates: C[], radius = 1200, limit = 8) {
   if (!stops.length) return [];

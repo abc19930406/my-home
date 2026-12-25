@@ -4,8 +4,9 @@ import { compareAreaGroups } from './area';
 import { directionsUrl } from './maps-url';
 import { fitAll, locate, panTo, showMarkers, zoomBy } from './map';
 import { closeSheets, openSheet, popSheet } from './sheet';
-import { countActiveFilters, filterSpots, groupSpots, NO_FILTERS, NO_TYPE, splitForMap, statusOf, type GroupBy, type SpotInfo } from './spot-filter';
+import { countActiveFilters, filterSpots, groupSpots, MUST, NO_FILTERS, NO_TYPE, splitForMap, statusOf, type GroupBy, type SpotInfo } from './spot-filter';
 import { areaOfSpot, canEdit, colorOf, dayNumbersOf, emojiOf, kindName, render, spotById, spotInfo, spotsOf, state } from './store';
+import { canMarkHere } from './mark-actions';
 import type { Spot } from './types';
 import { openSchedule, openSpot } from './spot-detail';
 import { openSpotForm } from './spot-form';
@@ -36,7 +37,7 @@ export function renderSpots(frame: Frame) {
   frame.view.dataset.mode = state.mode;
   const info = spotInfo();
   const list = filtered(info);
-  renderBar(frame.bar, all);
+  renderBar(frame.bar, all, info);
   renderList(frame.panel, all, list, info);
   renderFloat(frame.float, all);
   renderMap(frame.mapui, list, info);
@@ -74,7 +75,7 @@ function renderMap(mapui: HTMLElement, list: Spot[], info: SpotInfo) {
 }
 
 // 搜尋框只在換行程或權限改變時重建，打字中不重畫(否則中文組字會被打斷)
-function renderBar(bar: HTMLElement, all: Spot[]) {
+function renderBar(bar: HTMLElement, all: Spot[], info: SpotInfo) {
   const edit = canEdit();
   const key = `${state.tripId}:${edit}`;
   if (barKey !== key || !$('#ta-q', bar)) {
@@ -98,11 +99,11 @@ ${edit ? `<button type="button" class="ta-ghost ta-sq" data-a="new-spot" aria-la
 
   const slot = $('[data-slot="chips"]', bar)!;
   const scrolls = [...slot.children].map((c) => c.scrollLeft);
-  slot.innerHTML = chipsHtml(all);
+  slot.innerHTML = chipsHtml(all, info);
   [...slot.children].forEach((c, i) => (c.scrollLeft = scrolls[i] ?? 0));
 }
 
-function chipsHtml(all: Spot[]) {
+function chipsHtml(all: Spot[], info: SpotInfo) {
   const { typeId, subId, status, q } = state.filters;
   const base = all.filter((s) => status === 'all' || statusOf(s) === status);
   const count = (id: string) => base.filter((s) => (id === NO_TYPE ? !s.spot_type_id : String(s.spot_type_id) === id)).length;
@@ -113,8 +114,11 @@ function chipsHtml(all: Spot[]) {
   const none = count(NO_TYPE);
   if (none || typeId === NO_TYPE) typeChips.push(chip(`未分類 <small>${none}</small>`, 'type', NO_TYPE, typeId === NO_TYPE));
 
+  const must = base.filter(info.isMust).length;
+  const mustChip = canMarkHere() || must || typeId === MUST ? chip(`${icon('star')}我的必去 <small>${must}</small>`, 'type', MUST, typeId === MUST) : '';
+
   let subChips = '';
-  if (typeId && typeId !== NO_TYPE && !q) {
+  if (typeId && typeId !== NO_TYPE && typeId !== MUST && !q) {
     const subs = state.data.subtypes
       .filter((u) => String(u.spot_type_id) === typeId)
       .map((u) => ({ u, n: base.filter((s) => String(s.spot_subtype_id) === String(u.id)).length }))
@@ -126,10 +130,10 @@ function chipsHtml(all: Spot[]) {
         .join('')}</div>`;
     }
   }
-  return `<div class="ta-chips" role="group" aria-label="景點類型">${chip(`全部 <small>${base.length}</small>`, 'type', '', !typeId)}${typeChips.join('')}</div>${subChips}`;
+  return `<div class="ta-chips" role="group" aria-label="景點類型">${chip(`全部 <small>${base.length}</small>`, 'type', '', !typeId)}${mustChip}${typeChips.join('')}</div>${subChips}`;
 }
 
-function row(s: Spot) {
+function row(s: Spot, info: SpotInfo) {
   const id = String(s.id);
   const days = dayNumbersOf(s.id);
   const selecting = !!state.selection;
@@ -144,7 +148,7 @@ function row(s: Spot) {
   return `<li class="ta-spot${picked ? ' ta-sel' : ''}${state.currentId === id ? ' ta-cur' : ''}" data-s="${esc(id)}">
 ${selecting ? `<span class="ta-tick">${icon('check')}</span>` : `<span class="ta-tile" aria-hidden="true">${esc(emojiOf(s))}</span>`}
 <button type="button" class="ta-body" data-a="${selecting ? 'select' : 'spot'}" data-v="${esc(id)}"${selecting ? ` aria-pressed="${picked}"` : ''}>
-<span class="ta-nm">${esc(s.name)}</span><span class="ta-mt">${meta}</span>${s.note ? `<span class="ta-no2">${esc(s.note)}</span>` : ''}</button>
+<span class="ta-nm">${info.isMust(s) ? '<i class="ti ti-star-filled ta-star" role="img" aria-label="必去"></i>' : ''}${esc(s.name)}</span><span class="ta-mt">${meta}</span>${s.note ? `<span class="ta-no2">${esc(s.note)}</span>` : ''}</button>
 ${canEdit() && !selecting ? `<button type="button" class="ta-addd" data-a="schedule" data-v="${esc(id)}" aria-label="把 ${esc(s.name)} 排進某一天">${icon(days.length ? 'calendar-check' : 'calendar-plus')}</button>` : '<span></span>'}</li>`;
 }
 
@@ -165,6 +169,8 @@ ${edit && list.length ? `<button type="button" data-a="select-mode">${state.sele
       message = empty('circle-check', '這裡的景點都去過了', '', `<button type="button" class="ta-main" data-a="show-all">顯示 ${gone} 個去過的</button>`);
     } else if (q) {
       message = empty('search-off', `沒有存過「${esc(q)}」`, edit ? '換個關鍵字，或直接到 Google 地圖找來加進這趟。' : '換個關鍵字試試。', edit ? googleButton(`到 Google 地圖找「${esc(q.slice(0, 12))}」`, 'ta-main') : '');
+    } else if (state.filters.typeId === MUST && !all.some(info.isMust)) {
+      message = empty('star', '還沒標必去', '打開想去的景點，按「標成必去」，就會列在這裡。', '<button type="button" class="ta-main" data-a="type" data-v="">看全部景點</button>');
     } else if (all.length) {
       message = empty('map-pin-plus', '這個篩選下沒有景點', '放寬條件就會看到其他景點。', '<button type="button" class="ta-main" data-a="clear-filters">清除篩選</button>');
     } else {
@@ -180,7 +186,7 @@ ${edit && list.length ? `<button type="button" data-a="select-mode">${state.sele
   }
   panel.innerHTML =
     toolbar +
-    groups.map(([label, spots]) => `<section><h3 class="ta-grp">${esc(label)}<span>${spots.length}</span></h3><ul>${spots.map(row).join('')}</ul></section>`).join('') +
+    groups.map(([label, spots]) => `<section><h3 class="ta-grp">${esc(label)}<span>${spots.length}</span></h3><ul>${spots.map((s) => row(s, info)).join('')}</ul></section>`).join('') +
     (visited ? `<div class="ta-pad"><button type="button" class="ta-ghost ta-w" data-a="show-all">另有 ${visited} 個去過的，一起顯示</button></div>` : '') +
     (q && edit ? `<div class="ta-pad">${googleButton('沒找到？到 Google 地圖找', 'ta-ghost ta-w')}</div>` : '') +
     '<div class="ta-spacer"></div>';

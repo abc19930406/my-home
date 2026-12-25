@@ -133,7 +133,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
           ? resolveIdentity({ userId: current.id, email: current.email ?? '', adminEmail, allowed: true, tripPermissions: [], countryIds: [] })
           : GUEST;
       }),
-      loadData(!!current && current.email === adminEmail).catch((err) => {
+      loadData(!!current, !!current && current.email === adminEmail).catch((err) => {
         console.warn('資料讀取失敗：', err);
         return null;
       }),
@@ -172,7 +172,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     const current = user;
     let identity, data;
     try {
-      [identity, data] = await Promise.all([loadIdentity(current, adminEmail), loadData(!!current && current.email === adminEmail)]);
+      [identity, data] = await Promise.all([loadIdentity(current, adminEmail), loadData(!!current, !!current && current.email === adminEmail)]);
     } catch (err) {
       console.warn('更新失敗：', err);
       return 'failed';
@@ -180,8 +180,8 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     // 期間換了身份或有別的讀取，這份就不用了
     if (seq !== loadSeq || !ready()) return 'skipped';
     state.identity = identity;
-    // 收藏與優惠券單獨讀失敗時，保留畫面上原本的
-    state.data = { ...data, shelf: data.shelf ?? state.data.shelf, resources: data.resources ?? state.data.resources };
+    // 收藏、優惠券、必去單獨讀失敗時，保留畫面上原本的
+    state.data = { ...data, shelf: data.shelf ?? state.data.shelf, resources: data.resources ?? state.data.resources, marks: data.marks ?? state.data.marks };
     state.offline = false;
     state.loadedAt = Date.now();
     if (!tripById(state.tripId)) setTrip(initialSelection(state.data.trips, state.data.countries).tripId);

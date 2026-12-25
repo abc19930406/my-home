@@ -1,6 +1,7 @@
 // /trip 的畫面狀態、查詢、網址同步與離線快取。
 import { initialSelection, sortTrips } from '../trip-order';
 import { areaOf } from './area';
+import { myMustIds } from './marks';
 import { canEditTrip, GUEST, type Identity } from './permissions';
 import { todayDayNumber } from './plan';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
@@ -11,7 +12,7 @@ const TABS: Tab[] = ['plan', 'spots', 'items', 'more'];
 const CACHE_KEY = 'trip-cache-v1';
 const HUES = ['#3E6B8A', '#B5642B', '#87507B', '#4C7A5E', '#6F6459'];
 
-export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {}, shelf: null, resources: null, notes: null });
+export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], routes: [], schedules: {}, shelf: null, resources: null, notes: null, marks: null });
 
 export const state = {
   phase: 'loading' as 'loading' | 'ready' | 'failed',
@@ -54,8 +55,12 @@ export const spotById = (id: unknown): Spot | null => state.data.spots.find((s) 
 export const spotsOf = (tripId: unknown) => state.data.spots.filter((s) => same(s.trip_id, tripId));
 export const daysOf = (tripId: unknown): TripDay[] =>
   state.data.days.filter((d) => same(d.trip_id, tripId)).sort((a, b) => a.day_number - b.day_number);
-export const stopsOf = (dayId: unknown): DaySpot[] =>
+// 那一天的全部安排，含商圈。寫入順序時用這個
+export const rowsOf = (dayId: unknown): DaySpot[] =>
   state.data.daySpots.filter((x) => same(x.day_id, dayId)).sort((a, b) => a.order_index - b.order_index);
+// 只有景點，畫面用。商圈在 ZONE_SPEC 第 2 階段才會顯示
+export const stopsOf = (dayId: unknown): DaySpot[] => rowsOf(dayId).filter((x) => x.spot_id != null);
+export const nextIndex = (dayId: unknown): number => Math.max(-1, ...rowsOf(dayId).map((x) => x.order_index)) + 1;
 export const canEdit = () => canEditTrip(state.identity, state.tripId);
 export const startDateOf = (tripId: unknown): string => state.data.schedules[String(tripId)] ?? '';
 export const todayOf = (tripId: unknown): number => todayDayNumber(startDateOf(tripId), daysOf(tripId).map((d) => d.day_number));
@@ -96,7 +101,8 @@ export function areaOfSpot(s: Spot): string {
 }
 
 export function spotInfo(): SpotInfo {
-  const scheduled = new Set(state.data.daySpots.map((x) => String(x.spot_id)));
+  const scheduled = new Set(state.data.daySpots.filter((x) => x.spot_id != null).map((x) => String(x.spot_id)));
+  const must = myMustIds(state.data.marks, state.identity.userId);
   return {
     area: areaOfSpot,
     typeLabel: (s) => `${typeOf(s)?.emoji || '📍'} ${typeName(s)}`,
@@ -105,6 +111,7 @@ export function spotInfo(): SpotInfo {
       return sub ? `${sub.emoji || ''} ${sub.name}`.trim() : '';
     },
     isScheduled: (s) => scheduled.has(String(s.id)),
+    isMust: (s) => must.has(String(s.id)),
     isChain,
   };
 }
@@ -124,6 +131,7 @@ export function removeSpots(ids: string[]) {
   state.data.spots = state.data.spots.filter((s) => !gone.has(String(s.id)));
   state.data.daySpots = state.data.daySpots.filter((x) => !gone.has(String(x.spot_id)));
   state.data.routes = state.data.routes.filter((r) => !gone.has(String(r.origin_spot_id)) && !gone.has(String(r.destination_spot_id)));
+  state.data.marks = state.data.marks?.filter((m) => !gone.has(String(m.spot_id))) ?? null;
   if (state.currentId && gone.has(state.currentId)) state.currentId = null;
 }
 
@@ -199,7 +207,7 @@ export function saveCache() {
       wishes: state.data.shelf.wishes.filter((w) => w.user_id === state.identity.userId),
       friends: {},
     };
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {}, shelf, notes: state.data.notes?.filter((n) => !n.is_private) ?? null }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {}, shelf, notes: state.data.notes?.filter((n) => !n.is_private) ?? null, marks: null }));
   } catch {
     // 容量不足或瀏覽器禁用儲存時略過
   }

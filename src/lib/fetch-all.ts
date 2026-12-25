@@ -5,7 +5,8 @@ const PAGE_SIZE = 1000;
 export async function fetchAllRows(
   supabase: any,
   table: string,
-  { columns = '*', orderBy = 'created_at', ascending = false } = {}
+  // tieBreak：沒有 id 欄位的資料表要指定另一個欄位，和 orderBy 合起來不可重複
+  { columns = '*', orderBy = 'created_at', ascending = false, tieBreak = 'id' } = {}
 ): Promise<{ data: any[] | null; error: any }> {
   const rows: any[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -13,7 +14,7 @@ export async function fetchAllRows(
       .from(table)
       .select(columns)
       .order(orderBy, { ascending })
-      .order('id', { ascending: true })
+      .order(tieBreak, { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) return { data: null, error };
     rows.push(...data);

@@ -256,6 +256,8 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
   - `trips`：INSERT/UPDATE/DELETE 一律僅 `is_admin()`——協作者不能建立/改名/刪除行程本身
   - `trip_days`/`spots`：INSERT/UPDATE/DELETE 改用 `can_edit_trip(trip_id)`；`spots.trip_id` 為 NULL 的遺留景點（見任務一盤點）因 `EXISTS` 子查詢比對 NULL 恆為 false，`can_edit_trip(NULL)` 只剩 `is_admin()` 會過，符合預期只有管理員能動
   - `day_spots`：寫入用 `can_edit_trip((SELECT trip_id FROM trip_days WHERE id = day_id))`；INSERT/UPDATE 的 `WITH CHECK` 額外檢查 `(SELECT trip_id FROM spots WHERE id = spot_id) = (SELECT trip_id FROM trip_days WHERE id = day_id)`——關閉任務一盤點 Q2 發現的「可把 A 行程景點塞進 B 行程某一天」漏洞，此檢查只擋新寫入，不影響既有資料
+    - 2026-12-25 起：有 `zone_id` 的列(商圈，沒有景點)只檢查 `can_edit_trip`；有景點的列維持上面的檢查(`ZONE_SPEC.md` 4.2 的 2b)
+    - 2026-12-25 起：必去寫 `spot_marks`，由 `can_mark_spot(spot_id)` 判斷(站長、朋友名單、該行程任一種協作者、該國收藏協作者；不公開的景點另需 `can_edit_trip`)
   - 四張表的 SELECT 政策完全不動（公開展示為刻意設計）
     - 2026-12-23 起 `spots` 例外：`is_private` 的景點僅站長與該行程協作者可讀（`TRIP_REDESIGN_SPEC.md` 6.2）
   - **前端（`TripPlanner.astro`）**：新增 `canEditItinerary(tripId)` 判斷（管理員恆真，或協作者在該行程 `can_edit_itinerary=true`）；登入後查詢 `trip_collaborators` 取得自己在各行程的授權並快取；四個編輯進入點（新增景點、地圖點擊新增提示、新增一天、從想去清單選擇）從 `admin-only` 改為新的 `itinerary-edit-only`，由 `updateItineraryEditUI()` 依目前選中行程動態切換；天數排序/刪除、景點卡片編輯/刪除、每日行程項目移動/移除、地圖 InfoWindow 編輯鈕等原本內嵌 `isAdminUser` 的渲染邏輯，一併改用 `canEditItinerary(currentTripId)`；監聽 `trip-changed` 事件在切換行程時重新評估；行程本身建立/改名/刪除、協作者管理、管理類型維持 `admin-only` 不變
@@ -305,6 +307,7 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 | spots | `trip_id` 外鍵刪除規則 `CASCADE` → `SET NULL`（配合刪除行程功能，比照 japan_items 設計） | ✅ 已完成（2026-07-13） |
 | japan_items、travel_coupons、travel_subway_maps | 新增 `images`（text[]，可空；`image_url` 保留為第一張） | ✅ 使用者已執行 SQL（2026-12-24） |
 | trip_notes（新表）、`trip_files`（私人 bucket） | 注意事項改成一則一列，可附圖片與文件；新函式 `can_edit_trip_file`、`can_read_trip_file` | ✅ 使用者已執行 SQL（2026-12-24） |
+| zones、spot_marks（新表）、`day_spots.zone_id` | 商圈與個人必去；`day_spots.spot_id` 改為可空，和 `zone_id` 二選一；新函式 `can_mark_spot` | ✅ 使用者已執行 SQL（2026-12-25） |
 | travel_subway_maps、`subway_files`（新公開 bucket） | 新增 `files`（jsonb，預設空陣列）；文件放新 bucket，只有站長能寫入 | ✅ 使用者已執行 SQL（2026-12-24） |
 | trips | 新增 `note`（text，可空）：行程注意事項 | ✅ 已完成（2026-09-25）；`/trip` 自 2026-12-24 改用 `trip_notes`，此欄只剩 `/trip-old` 使用 |
 | day_spots | 新增 `arrival_time`（time，可空）、`stay_minutes`（int，可空）：景點抵達時間/預計停留 | ✅ 已完成（2026-09-25） |
@@ -353,6 +356,8 @@ UNIQUE(trip_id, user_email)。RLS：SELECT 為 `is_admin() OR lower(user_email)=
 | 4 | 收藏頁(圖鑑、想買清單),分三批 | ✅ 2026-12-24 結案 |
 | 5 | 更多與 AI,分四批 | ✅ 已完成(2026-12-24) |
 | 6 | 對調 | ✅ 2026-12-24 結案 |
+
+改版之後的新功能「商圈與個人必去」規格在 `ZONE_SPEC.md`(三階段)，之後是 `FRIEND_TRIP_SPEC.md`。
 
 ---
 

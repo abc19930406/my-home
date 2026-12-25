@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { createClient } from '@supabase/supabase-js';
+import { insertSpotAt, reorderSpots } from '../../lib/trip/plan';
 
 export const prerender = false;
 
@@ -233,7 +234,7 @@ async function buildTripContext(supabase: any, tripId: string) {
     day_id: day.id,
     day_number: day.day_number,
     spot_ids_in_order: (daySpots ?? [])
-      .filter((ds: any) => ds.day_id === day.id)
+      .filter((ds: any) => ds.day_id === day.id && ds.spot_id != null)
       .map((ds: any) => ds.spot_id),
   }));
 
@@ -522,24 +523,23 @@ async function geocodeAddress(address: string, mapsKey: string): Promise<{ lat: 
   }
 }
 
-async function applyDaySpotOrder(supabase: any, dayId: string, orderedSpotIds: string[], existingRows: any[]) {
-  const bySpotId = new Map<string, any>(existingRows.map((r) => [String(r.spot_id), r]));
-  for (let i = 0; i < orderedSpotIds.length; i++) {
-    const spotId = orderedSpotIds[i];
+// 依 entries 的順序重編整天。有 id 的是既有安排(含商圈),沒有 id 的是要新加入的景點
+async function applyDaySpotOrder(supabase: any, dayId: string, entries: { id?: any; spot_id: any }[]) {
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
     const orderIndex = i + 1;
-    const existing = bySpotId.get(String(spotId));
-    if (existing) {
+    if (entry.id != null) {
       const { data, error } = await supabase
         .from('day_spots')
         .update({ order_index: orderIndex })
-        .eq('id', existing.id)
+        .eq('id', entry.id)
         .select();
       if (error) return { success: false, error: error.message };
       if (!data || data.length === 0) return { success: false, error: '沒有權限或資料不存在(0 筆受影響)' };
     } else {
       const { data, error } = await supabase
         .from('day_spots')
-        .insert({ day_id: dayId, spot_id: spotId, order_index: orderIndex })
+        .insert({ day_id: dayId, spot_id: entry.spot_id, order_index: orderIndex })
         .select();
       if (error) return { success: false, error: error.message };
       if (!data || data.length === 0) return { success: false, error: '加入該天失敗(0 筆受影響)' };
@@ -556,14 +556,7 @@ async function insertSpotIntoDay(supabase: any, dayId: string, spotId: string, p
     .order('order_index', { ascending: true });
   if (error) return { success: false, error: error.message };
 
-  const currentIds = (existing ?? []).map((ds: any) => String(ds.spot_id));
-  let insertAt = currentIds.length;
-  if (position != null) {
-    insertAt = Math.max(0, Math.min(currentIds.length, Number(position) - 1));
-  }
-  const newOrder = [...currentIds];
-  newOrder.splice(insertAt, 0, String(spotId));
-  return await applyDaySpotOrder(supabase, dayId, newOrder, existing ?? []);
+  return await applyDaySpotOrder(supabase, dayId, insertSpotAt(existing ?? [], { spot_id: spotId }, position));
 }
 
 async function toolAddSpot(ctx: ToolCtx, input: any) {
@@ -646,15 +639,7 @@ async function toolAssignSpotToDay(ctx: ToolCtx, input: any) {
     return { success: false, error: `景點「${existingSpot.name}」已經在 Day ${input.day_number} 的行程中,未重複加入` };
   }
 
-  const currentIds = (existingDaySpots ?? []).map((ds: any) => String(ds.spot_id));
-  let insertAt = currentIds.length;
-  if (input.position != null) {
-    insertAt = Math.max(0, Math.min(currentIds.length, Number(input.position) - 1));
-  }
-  const newOrder = [...currentIds];
-  newOrder.splice(insertAt, 0, spotId);
-
-  const result = await applyDaySpotOrder(supabase, dayId, newOrder, existingDaySpots ?? []);
+  const result = await applyDaySpotOrder(supabase, dayId, insertSpotAt(existingDaySpots ?? [], { spot_id: spotId }, input.position));
   if (!result.success) return result;
 
   return { success: true, message: `已將景點「${existingSpot.name}」加入 Day ${input.day_number}` };
@@ -711,9 +696,14 @@ async function toolReorderDaySpots(ctx: ToolCtx, input: any) {
   const orderedSpotIds = Array.isArray(input.ordered_spot_ids) ? input.ordered_spot_ids.map(String) : [];
   if (orderedSpotIds.length === 0) return { success: false, error: 'ordered_spot_ids 不可為空' };
 
-  const { data: existing, error } = await supabase.from('day_spots').select('id, spot_id').eq('day_id', dayId);
+  const { data: existing, error } = await supabase
+    .from('day_spots')
+    .select('id, spot_id, order_index')
+    .eq('day_id', dayId)
+    .order('order_index', { ascending: true });
   if (error) return { success: false, error: error.message };
-  const existingIds = (existing ?? []).map((r: any) => String(r.spot_id));
+  const spotRows = (existing ?? []).filter((r: any) => r.spot_id != null);
+  const existingIds = spotRows.map((r: any) => String(r.spot_id));
 
   const sameSet =
     existingIds.length === orderedSpotIds.length &&
@@ -723,7 +713,10 @@ async function toolReorderDaySpots(ctx: ToolCtx, input: any) {
     return { success: false, error: '提供的景點清單與該天目前實際景點不一致(數量或成員不符),請重新確認後再試' };
   }
 
-  const result = await applyDaySpotOrder(supabase, dayId, orderedSpotIds, existing ?? []);
+  // 換成安排的 id 再重排；同一個景點一天排兩次時各用一筆
+  const pool = [...spotRows];
+  const rowIds = orderedSpotIds.map((id: string) => String(pool.splice(pool.findIndex((r: any) => String(r.spot_id) === id), 1)[0].id));
+  const result = await applyDaySpotOrder(supabase, dayId, reorderSpots(existing ?? [], rowIds));
   if (!result.success) return result;
   return { success: true, message: `Day ${input.day_number} 的景點順序已更新` };
 }

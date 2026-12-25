@@ -2,7 +2,7 @@
 // RLS 擋下寫入時不會回傳錯誤、只會影響 0 筆，所以每個寫入都要核對受影響筆數。
 import { fetchAllRows } from '../fetch-all';
 import { resolveIdentity, GUEST, type Identity } from './permissions';
-import type { Data, DaySpot, Item, Resources, Route, Shelf, Spot, Trip, TripDay, TripNote, Wish } from './types';
+import type { Data, DaySpot, Item, Resources, Route, Shelf, Spot, SpotMark, Trip, TripDay, TripNote, Wish } from './types';
 
 const PHOTO_BUCKET = 'travel_images';
 
@@ -12,14 +12,14 @@ export function useClient(client: any) {
 }
 export const client = () => supabase;
 
-async function all(table: string, orderBy = 'created_at'): Promise<any[]> {
-  const { data, error } = await fetchAllRows(supabase, table, { orderBy, ascending: true });
+async function all(table: string, orderBy = 'created_at', tieBreak = 'id'): Promise<any[]> {
+  const { data, error } = await fetchAllRows(supabase, table, { orderBy, tieBreak, ascending: true });
   if (error) throw error;
   return data || [];
 }
 
-export async function loadData(admin = false): Promise<Data> {
-  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes] = await Promise.all([
+export async function loadData(signedIn = false, admin = false): Promise<Data> {
+  const [countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes, marks] = await Promise.all([
     all('countries', 'sort_order'),
     all('trips'),
     all('spot_types'),
@@ -32,8 +32,19 @@ export async function loadData(admin = false): Promise<Data> {
     loadShelf(admin),
     loadResources(),
     loadNotes(),
+    signedIn ? loadMarks() : [],
   ]);
-  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes };
+  return { countries, trips, types, subtypes, spots, days, daySpots, routes, schedules, shelf, resources, notes, marks };
+}
+
+// 訪客沒有讀取權限，登入後才讀。讀失敗只影響必去
+async function loadMarks(): Promise<SpotMark[] | null> {
+  try {
+    return await all('spot_marks', 'spot_id', 'user_id');
+  } catch (err) {
+    console.warn('必去讀取失敗：', err);
+    return null;
+  }
 }
 
 // 讀失敗只影響注意事項
@@ -159,6 +170,24 @@ export async function fetchDaySpots(dayId: string): Promise<DaySpot[]> {
   const { data, error } = await supabase.from('day_spots').select('*').eq('day_id', dayId);
   if (error) throw new Error(error.message);
   return data || [];
+}
+
+// ---- 必去 ----
+
+// 拿掉時刪掉那一列；那一列還記著去過就只改 is_must。回傳留下來的那一列
+export async function saveMust(userId: string, spotId: string, on: boolean, current: SpotMark | null): Promise<SpotMark | null> {
+  const table = supabase.from('spot_marks');
+  const updated_at = new Date().toISOString();
+  if (on) {
+    // user_email 由資料庫從登入資料填
+    const row = { user_id: userId, spot_id: spotId, is_must: true, updated_at };
+    return expect<SpotMark>(await table.upsert([row], { onConflict: 'user_id,spot_id' }).select('*'), 1)[0];
+  }
+  if (current?.visited_at) {
+    return expect<SpotMark>(await table.update({ is_must: false, updated_at }).eq('user_id', userId).eq('spot_id', spotId).select('*'), 1)[0];
+  }
+  expect(await table.delete().eq('user_id', userId).eq('spot_id', spotId).select('spot_id'), 1);
+  return null;
 }
 
 // 一次寫整天：同一個指令，不會只改到一半

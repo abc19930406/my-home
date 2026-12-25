@@ -8,7 +8,7 @@ export type GroupBy = 'area' | 'type' | 'sub';
 
 export interface Filters {
   q: string;
-  typeId: string; // '' = 全部、NO_TYPE = 未分類
+  typeId: string; // '' = 全部、NO_TYPE = 未分類、MUST = 我的必去
   subId: string;
   status: StatusFilter;
   scheduled: ScheduledFilter;
@@ -16,6 +16,7 @@ export interface Filters {
 }
 
 export const NO_TYPE = 'none';
+export const MUST = 'must';
 export const NO_FILTERS: Filters = { q: '', typeId: '', subId: '', status: 'want', scheduled: 'all', area: '' };
 
 export interface SpotInfo {
@@ -24,6 +25,7 @@ export interface SpotInfo {
   subLabel: (s: Spot) => string; // 沒有子類型回傳 ''
   isScheduled: (s: Spot) => boolean;
   isChain: (s: Spot) => boolean;
+  isMust: (s: Spot) => boolean; // 自己標的必去
 }
 
 export const statusOf = (s: Spot) => s.status || 'want';
@@ -39,7 +41,7 @@ export function filterSpots(spots: Spot[], f: Filters, info: SpotInfo): Spot[] {
   return spots.filter(
     (s) =>
       (f.status === 'all' || statusOf(s) === f.status) &&
-      (!f.typeId || (f.typeId === NO_TYPE ? !s.spot_type_id : String(s.spot_type_id) === f.typeId)) &&
+      (!f.typeId || (f.typeId === MUST ? info.isMust(s) : f.typeId === NO_TYPE ? !s.spot_type_id : String(s.spot_type_id) === f.typeId)) &&
       (!f.subId || String(s.spot_subtype_id) === f.subId) &&
       (!f.area || info.area(s) === f.area) &&
       (f.scheduled === 'all' || info.isScheduled(s) === (f.scheduled === 'in'))
@@ -70,7 +72,7 @@ export const pickable = (spots: Spot[], inDay: Set<string>, info: SpotInfo, show
     { showChain, searching: false, currentId: null }
   ).shown;
 
-// 組別由多到少，「其他地區」固定最後
+// 組別由多到少，「其他地區」固定最後；同一組裡必去排前面
 export function groupSpots(spots: Spot[], by: GroupBy, info: SpotInfo): [string, Spot[]][] {
   const label = (s: Spot) => {
     if (by === 'area') return info.area(s);
@@ -84,5 +86,6 @@ export function groupSpots(spots: Spot[], by: GroupBy, info: SpotInfo): [string,
     if (list) list.push(s);
     else groups.set(key, [s]);
   }
+  for (const list of groups.values()) list.sort((a, b) => Number(info.isMust(b)) - Number(info.isMust(a)));
   return [...groups].sort((a, b) => Number(a[0] === OTHER_AREA) - Number(b[0] === OTHER_AREA) || b[1].length - a[1].length);
 }

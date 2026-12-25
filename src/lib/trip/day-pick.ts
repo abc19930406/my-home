@@ -7,7 +7,7 @@ import { openSheet, toast } from './sheet';
 import { openSpotForm } from './spot-form';
 import { filterSpots, NO_FILTERS, statusOf } from './spot-filter';
 import {
-  areaOfSpot, asNewRows, daysOf, emojiOf, isChain, isLodging, removeDaySpots, spotById, spotInfo, spotsOf, state,
+  areaOfSpot, asNewRows, daysOf, emojiOf, isChain, isLodging, nextIndex, removeDaySpots, spotById, spotInfo, spotsOf, state,
   stopsOf, upsertDaySpots,
 } from './store';
 import type { DaySpot, Spot, TripDay } from './types';
@@ -22,7 +22,6 @@ const dayById = (id: string) => state.data.days.find((d) => String(d.id) === id)
 export const place = (s: Spot | null): LatLng | null => (s && s.lat != null && s.lng != null ? { lat: Number(s.lat), lng: Number(s.lng) } : null);
 // 那一天最後一個有座標的站
 export const lastPlace = (stops: DaySpot[]) => [...stops].reverse().map((x) => spotById(x.spot_id)).find((s) => place(s)) ?? null;
-const nextIndex = (stops: DaySpot[]) => (stops.length ? Math.max(...stops.map((x) => x.order_index)) + 1 : 0);
 
 const removeAdded = (ids: string[]) => async () => {
   await deleteDaySpots(ids);
@@ -33,7 +32,7 @@ const removeAdded = (ids: string[]) => async () => {
 export async function addStop(dayId: string, spotId: string, el?: HTMLElement): Promise<boolean> {
   let added: string[] = [];
   const ok = await runWrite('加入景點', async () => {
-    const rows = await insertDaySpots([{ day_id: dayId, spot_id: spotId, order_index: nextIndex(stopsOf(dayId)) }]);
+    const rows = await insertDaySpots([{ day_id: dayId, spot_id: spotId, order_index: nextIndex(dayId) }]);
     added = rows.map((x) => String(x.id));
     state.data.daySpots.push(...rows);
   }, el);
@@ -168,7 +167,7 @@ actions['add-near'] = (spotId, el) => {
   const after = el.dataset.after!;
   let added = '';
   void runWrite('排進這天', async () => {
-    const [made] = await insertDaySpots([{ day_id: dayId, spot_id: spotId, order_index: nextIndex(stopsOf(dayId)) }]);
+    const [made] = await insertDaySpots([{ day_id: dayId, spot_id: spotId, order_index: nextIndex(dayId) }]);
     added = String(made.id);
     try {
       const fresh = (await fetchDaySpots(dayId)).sort((a, b) => a.order_index - b.order_index);

@@ -24,10 +24,10 @@ function roleText(role: Role) {
   if (role === 'admin') return '可以改所有內容。';
   if (role === 'editor') {
     const names = trips().filter((t) => state.identity.editableTripIds.includes(String(t.id))).map((t) => `「${t.name}」`).join('、');
-    return `可以改${names}的天數和景點。`;
+    return `可以改${names}的天數和景點，也能標自己的必去。`;
   }
-  if (role === 'shopper') return '可以新增收藏，只能改自己加的。';
-  if (role === 'friend') return '可以標記想買和數量。';
+  if (role === 'shopper') return '可以新增收藏，只能改自己加的；也能標自己的必去。';
+  if (role === 'friend') return '可以標自己的必去和想買，站長看得到，其他朋友看不到。';
   return '這個帳號沒有被邀請，可以繼續瀏覽。';
 }
 
@@ -35,7 +35,7 @@ actions.login = () =>
   openSheet({
     view: () => ({
       title: '登入',
-      body: `<p class="ta-mb">朋友登入後可以標記想買的東西。瀏覽行程和收藏不用登入。</p>
+      body: `<p class="ta-mb">朋友登入後可以標自己的必去和想買的東西。瀏覽行程和收藏不用登入。</p>
 ${IN_APP.test(navigator.userAgent) ? '<p class="ta-status ta-warn">現在是在 App 內建的瀏覽器，Google 會擋登入。請改用 Safari 或 Chrome 打開。</p>' : ''}
 <button type="button" class="ta-main ta-w" data-role="google">${icon('brand-google')}用 Google 登入</button>
 <p class="ta-sub ta-center-text ta-mt8">或</p>

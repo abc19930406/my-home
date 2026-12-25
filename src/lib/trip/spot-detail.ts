@@ -2,11 +2,13 @@
 import { deleteDaySpots, deleteDays, deleteSpots, insertDays, insertDaySpots, updateSpots } from './data';
 import { between, formatDistance, nearby } from './geo';
 import { directionsUrl, searchUrl } from './maps-url';
+import { isMust, showMustButton } from './mark-actions';
+import { othersWhoWant } from './marks';
 import { thumbs } from './photos';
 import { closeSheets, confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { statusOf } from './spot-filter';
 import {
-  areaOfSpot, asNewRows, canEdit, dayNumbersOf, daysOf, emojiOf, isChain, removeDaySpots, removeSpots,
+  areaOfSpot, asNewRows, canEdit, dayNumbersOf, daysOf, emojiOf, isChain, nextIndex, removeDaySpots, removeSpots,
   render, spotById, spotsOf, state, stopsOf, subtypeOf, typeName, typeOf, upsertSpots, writeUrl,
 } from './store';
 import { openSpotForm } from './spot-form';
@@ -40,6 +42,17 @@ export function openSpot(id: string) {
     },
   });
   render();
+}
+
+// 標成必去，以及站長看到的「誰也想去」
+function mustHtml(s: Spot) {
+  const { userId, isAdmin } = state.identity;
+  const on = isMust(s);
+  const button = showMustButton(s)
+    ? `<button type="button" class="ta-mustb" data-a="must" data-v="${esc(s.id)}" aria-pressed="${on}">${icon(on ? 'star-filled' : 'star')}${on ? '必去' : '標成必去'}</button>${userId && !isAdmin ? '<p class="ta-sub ta-mt8">只有你和站長看得到</p>' : ''}`
+    : '';
+  const others = isAdmin ? othersWhoWant(state.data.marks, s.id, userId, state.data.shelf?.friends ?? {}) : [];
+  return button + (others.length ? `<p class="ta-mt8"><span class="ta-pill ta-g ta-also">${icon('star')} ${esc(others.join('、'))}也想去</span></p>` : '');
 }
 
 function detailView(id: string) {
@@ -82,7 +95,7 @@ function detailView(id: string) {
 
   return {
     title: s.name,
-    body: `<div class="ta-wrap ta-pills">${pills}</div>
+    body: `<div class="ta-wrap ta-pills">${pills}</div>${mustHtml(s)}
 <div class="ta-quick">${externalLink(directionsUrl(s), 'ta-p', `${icon('navigation')}帶我去`)}${externalLink(searchUrl(s), '', `${icon('brand-google-maps')}Google 地圖`)}
 ${edit ? `<button type="button" data-a="schedule" data-v="${esc(id)}">${icon('calendar-plus')}排進某天</button>` : `<button type="button" data-a="copy" data-v="${esc(id)}">${icon('copy')}複製地址</button>`}</div>
 <div class="ta-facts">${facts}</div>${thumbs(s.images)}${rating}${nearbyHtml}`,
@@ -226,7 +239,7 @@ actions['put-day'] = (dayId, el) => {
     toast(`都已經在第 ${day.day_number} 天了`);
     return;
   }
-  const next = stops.length ? Math.max(...stops.map((x) => x.order_index)) + 1 : 0;
+  const next = nextIndex(dayId);
   let added: string[] = [];
   runWrite('排進行程', async () => {
     const rows = await insertDaySpots(add.map((spot_id, i) => ({ day_id: dayId, spot_id, order_index: next + i })));

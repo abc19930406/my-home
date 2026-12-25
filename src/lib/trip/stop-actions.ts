@@ -3,9 +3,9 @@ import {
   deleteDaySpots, deleteDays, fetchDaySpots, insertDaySpots, insertDays, saveDayOrder, updateDay, updateDaySpots, updateSpots,
   upsertDays,
 } from './data';
-import { moveItem } from './plan';
+import { moveItem, reorderSpots } from './plan';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { asNewRows, daysOf, removeDaySpots, spotById, state, stopsOf, todayOf, upsertDaySpots, upsertSpots } from './store';
+import { asNewRows, daysOf, nextIndex, removeDaySpots, rowsOf, spotById, state, stopsOf, todayOf, upsertDaySpots, upsertSpots } from './store';
 import type { DaySpot, Spot, TripDay } from './types';
 import { $, actions, chip, esc, menu } from './ui';
 import { offlineBlocked, runWrite } from './write';
@@ -17,12 +17,13 @@ const stopName = (x: DaySpot) => spotById(x.spot_id)?.name ?? '這一站';
 
 // ---- 順序 ----
 
-// 先重讀那一天(別人可能改過時間或到了)，再一次寫回全部順序
+// 先重讀那一天(別人可能改過時間或到了)，再一次寫回全部順序。ids 是景點的新順序，商圈留在原位
 async function reorder(dayId: string, ids: string[], what = '調整順序'): Promise<boolean> {
   return runWrite(what, async () => {
-    const byId = new Map((await fetchDaySpots(dayId)).map((r) => [String(r.id), r]));
-    if (byId.size !== ids.length || !ids.every((id) => byId.has(id))) throw new Error('這一天剛被改過，請再排一次');
-    upsertDaySpots(await saveDayOrder(ids.map((id, i) => ({ ...byId.get(id)!, order_index: i }))));
+    const rows = (await fetchDaySpots(dayId)).sort((a, b) => a.order_index - b.order_index);
+    const fresh = new Set(rows.filter((r) => r.spot_id != null).map((r) => String(r.id)));
+    if (fresh.size !== ids.length || !ids.every((id) => fresh.has(id))) throw new Error('這一天剛被改過，請再排一次');
+    upsertDaySpots(await saveDayOrder(reorderSpots(rows, ids).map((r, i) => ({ ...r, order_index: i }))));
   });
 }
 
@@ -189,7 +190,7 @@ actions['stop-move-to'] = (dayId, el) => {
   if (there.some((s) => String(s.spot_id) === String(x.spot_id))) return toast(`第 ${day.day_number} 天已經有這個景點`);
   const id = String(x.id);
   const before = { day_id: x.day_id, order_index: x.order_index };
-  const next = { day_id: dayId, order_index: there.length ? Math.max(...there.map((s) => s.order_index)) + 1 : 0 };
+  const next = { day_id: dayId, order_index: nextIndex(dayId) };
   const write = (changes: typeof before) => async () => upsertDaySpots(await updateDaySpots([id], changes));
   void runWrite('移到別天', write(next), el).then((ok) => {
     if (!ok) return;
@@ -328,7 +329,7 @@ actions['day-delete'] = () => {
   const day = currentDay();
   if (!day) return;
   popSheet(1);
-  const count = stopsOf(day.id).length;
+  const count = rowsOf(day.id).length;
   if (!count) return void removeDay(day, true);
   confirmSheet({
     title: `刪除第 ${day.day_number} 天？`,

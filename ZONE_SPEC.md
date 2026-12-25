@@ -155,6 +155,8 @@ select id, name from public.countries;
 
 預期：`day_spots` 沒有 `zone_id`；三個函式都在、`can_mark_spot` 還沒有；有一個國家叫「日本」。`day_spots` 若有包含 `spot_id` 的唯一限制，先告訴我再繼續。
 
+**2026-12-25 查詢結果**：和預期相同，沒有唯一限制，也沒有觸發器。另外查了權限規則：`day_spots_insert`、`day_spots_update` 要求景點和那一天同一趟，商圈那一列（`spot_id` 是空的）會被擋下。4.2 因此補上「2b」，4.3 補上對應的還原。
+
 ### 4.2 修改
 
 ```sql
@@ -192,6 +194,25 @@ alter table public.day_spots
   add column zone_id uuid references public.zones(id) on delete cascade;
 alter table public.day_spots
   add constraint day_spots_spot_or_zone check (num_nonnulls(spot_id, zone_id) = 1);
+
+-- 2b. 每日安排的寫入規則：原本要求景點和那一天同一趟，商圈那一列沒有景點會被擋下
+--     商圈只看能不能編輯那一趟；景點的檢查不變
+alter policy "day_spots_insert" on public.day_spots
+  with check (
+    public.can_edit_trip((select trip_id from trip_days where trip_days.id = day_spots.day_id))
+    and (
+      zone_id is not null
+      or (select trip_id from spots where spots.id = day_spots.spot_id) = (select trip_id from trip_days where trip_days.id = day_spots.day_id)
+    )
+  );
+alter policy "day_spots_update" on public.day_spots
+  with check (
+    public.can_edit_trip((select trip_id from trip_days where trip_days.id = day_spots.day_id))
+    and (
+      zone_id is not null
+      or (select trip_id from spots where spots.id = day_spots.spot_id) = (select trip_id from trip_days where trip_days.id = day_spots.day_id)
+    )
+  );
 
 -- 3. 誰可以標：和標想買的人相同，另外看不到的景點不能標
 create or replace function public.can_mark_spot(p_spot_id uuid)
@@ -288,12 +309,67 @@ where c.name = '日本';
 commit;
 ```
 
-執行後驗證，應該是 14 和 0：
+執行後驗證，應該是 14 和 0。下面第二段會用站長、陌生帳號的身份試寫再全部撤回，每一行都要是「正常」：
 
 ```sql
 select
   (select count(*) from public.zones) as 商圈,
   (select count(*) from public.spot_marks) as 個人標記;
+```
+
+```sql
+do $$
+declare
+  u record; v_day uuid; v_zone uuid; v_other uuid; v_spot uuid; r text := '';
+begin
+  for u in select id, email from auth.users loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u.id, 'email', u.email, 'role', 'authenticated')::text, true);
+    exit when public.is_admin();
+  end loop;
+  select d.id into v_day from trip_days d join trips t on t.id = d.trip_id join countries c on c.id = t.country_id where c.name = '日本' limit 1;
+  select id into v_zone from zones limit 1;
+  select id into v_other from spots where trip_id <> (select trip_id from trip_days where id = v_day) limit 1;
+  select id into v_spot from spots where not is_private and trip_id is not null limit 1;
+
+  execute 'set local role authenticated';
+  begin
+    insert into day_spots (day_id, zone_id, order_index) values (v_day, v_zone, 999);
+    update day_spots set order_index = 998 where day_id = v_day and zone_id = v_zone;
+    raise exception 'undo';
+  exception when others then
+    r := r || '站長排商圈：' || case when sqlerrm = 'undo' then '正常' else '失敗，' || sqlerrm end || chr(10);
+  end;
+  begin
+    insert into day_spots (day_id, spot_id, order_index) values (v_day, v_other, 999);
+    raise exception 'undo';
+  exception when others then
+    r := r || '擋下別趟的景點：' || case when sqlerrm like '%row-level security%' then '正常' else '失敗，' || sqlerrm end || chr(10);
+  end;
+  begin
+    insert into spot_marks (spot_id, is_must) values (v_spot, true);
+    raise exception 'undo';
+  exception when others then
+    r := r || '站長標必去：' || case when sqlerrm = 'undo' then '正常' else '失敗，' || sqlerrm end || chr(10);
+  end;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u.id, 'email', 'nobody@example.test', 'role', 'authenticated')::text, true);
+  begin
+    insert into day_spots (day_id, zone_id, order_index) values (v_day, v_zone, 999);
+    raise exception 'undo';
+  exception when others then
+    r := r || '擋下陌生帳號排商圈：' || case when sqlerrm like '%row-level security%' then '正常' else '失敗，' || sqlerrm end || chr(10);
+  end;
+  begin
+    insert into spot_marks (spot_id, is_must) values (v_spot, true);
+    raise exception 'undo';
+  exception when others then
+    r := r || '擋下陌生帳號標必去：' || case when sqlerrm like '%row-level security%' then '正常' else '失敗，' || sqlerrm end;
+  end;
+  execute 'reset role';
+  perform set_config('zone.check', r, true);
+end $$;
+select (select count(*) from public.zones) as 商圈, (select count(*) from public.spot_marks) as 個人標記,
+  unnest(string_to_array(current_setting('zone.check'), chr(10))) as 測試結果;
 ```
 
 如果執行的是 2026-12-25 19:00 前的舊版（少了 `grant`），不用重來，補執行這段：
@@ -314,6 +390,17 @@ commit;
 ```sql
 begin;
 delete from public.day_spots where zone_id is not null;
+-- 寫入規則用到 zone_id，要先改回原樣才能刪欄位
+alter policy "day_spots_insert" on public.day_spots
+  with check (
+    public.can_edit_trip((select trip_id from trip_days where trip_days.id = day_spots.day_id))
+    and (select trip_id from spots where spots.id = day_spots.spot_id) = (select trip_id from trip_days where trip_days.id = day_spots.day_id)
+  );
+alter policy "day_spots_update" on public.day_spots
+  with check (
+    public.can_edit_trip((select trip_id from trip_days where trip_days.id = day_spots.day_id))
+    and (select trip_id from spots where spots.id = day_spots.spot_id) = (select trip_id from trip_days where trip_days.id = day_spots.day_id)
+  );
 alter table public.day_spots drop constraint if exists day_spots_spot_or_zone;
 alter table public.day_spots drop column if exists zone_id;
 alter table public.day_spots alter column spot_id set not null;

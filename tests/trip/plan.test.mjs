@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { legUrl, segmentUrl } from '../../src/lib/trip/maps-url.ts';
-import { dateOfDay, formatStay, fullDate, moveItem, routeSegments, suggestNearby, todayDayNumber } from '../../src/lib/trip/plan.ts';
+import { dateOfDay, formatStay, fullDate, insertSpotAt, moveItem, reorderSpots, routeSegments, suggestNearby, todayDayNumber } from '../../src/lib/trip/plan.ts';
 
 test('日期用當地日曆天，跨月跨年正確', () => {
   assert.equal(fullDate(dateOfDay('2026-12-23', 1)), '12/23（三）');
@@ -71,4 +71,15 @@ test('兩站與分段路線的網址', () => {
   // 中途點有一個沒有 place_id 就整組不帶
   assert.equal(new URL(segmentUrl([a, b, a, b])).searchParams.get('waypoint_place_ids'), null);
   assert.equal(new URL(segmentUrl([a, b])).searchParams.get('waypoints'), null);
+});
+
+test('景點與商圈混排：重排景點時商圈留在原位', () => {
+  const rows = [{ id: 1, spot_id: 'a' }, { id: 2, spot_id: null, zone_id: 'z' }, { id: 3, spot_id: 'b' }, { id: 4, spot_id: 'c' }];
+  const ids = (list) => list.map((r) => r.id ?? 'new');
+  assert.deepEqual(ids(reorderSpots(rows, ['4', '1', '3'])), [4, 2, 1, 3]);
+  // AI 說「第 2 個」只算景點
+  assert.deepEqual(ids(insertSpotAt(rows, { spot_id: 'n' }, 2)), [1, 2, 'new', 3, 4]);
+  assert.deepEqual(ids(insertSpotAt(rows, { spot_id: 'n' }, 1)), ['new', 1, 2, 3, 4]);
+  assert.deepEqual(ids(insertSpotAt(rows, { spot_id: 'n' })), [1, 2, 3, 4, 'new']);
+  assert.deepEqual(ids(insertSpotAt([], { spot_id: 'n' }, 9)), ['new']);
 });

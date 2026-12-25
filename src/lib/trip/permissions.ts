@@ -28,9 +28,10 @@ export interface Identity {
   allowed: boolean;
   wishTripIds: string[]; // 可以標這趟收藏想買的行程
   countryIds: string[]; // 可以新增收藏的國家
+  tripIds: string[]; // 有任何協作授權的行程，可以標這趟的必去
 }
 
-export const GUEST: Identity = { userId: null, email: null, role: 'guest', isAdmin: false, editableTripIds: [], name: '', allowed: false, wishTripIds: [], countryIds: [] };
+export const GUEST: Identity = { userId: null, email: null, role: 'guest', isAdmin: false, editableTripIds: [], name: '', allowed: false, wishTripIds: [], countryIds: [], tripIds: [] };
 
 export function resolveIdentity(input: IdentityInput): Identity {
   if (!input.userId) return GUEST;
@@ -53,6 +54,7 @@ export function resolveIdentity(input: IdentityInput): Identity {
     allowed: input.allowed,
     wishTripIds,
     countryIds: input.countryIds.map(String),
+    tripIds: input.tripPermissions.map((p) => String(p.trip_id)),
   };
 }
 
@@ -84,3 +86,20 @@ export function canEditTrip(identity: Identity, tripId: string | null | undefine
   if (identity.isAdmin) return true;
   return !!tripId && identity.editableTripIds.includes(String(tripId));
 }
+
+// ---- 必去(ZONE_SPEC 第 5 章；資料庫端是 can_mark_spot) ----
+
+interface MarkTrip {
+  id: unknown;
+  country_id?: string | null;
+}
+
+// 這一趟的景點能不能標
+export function canMarkIn(identity: Identity, trip: MarkTrip | null): boolean {
+  if (!identity.userId) return false;
+  if (identity.isAdmin || identity.allowed) return true;
+  return !!trip && (identity.tripIds.includes(String(trip.id)) || (!!trip.country_id && identity.countryIds.includes(String(trip.country_id))));
+}
+
+export const canMark = (identity: Identity, spot: { trip_id: string | null; is_private?: boolean | null }, trip: MarkTrip | null): boolean =>
+  canMarkIn(identity, trip) && (!spot.is_private || canEditTrip(identity, spot.trip_id));

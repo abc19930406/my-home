@@ -64,12 +64,22 @@ export interface TripDay {
 export interface DaySpot {
   id: string;
   day_id: string;
-  spot_id: string;
+  spot_id: string | null; // 景點和商圈二選一：商圈那一列是 null
+  zone_id?: string | null;
   order_index: number;
   arrival_time?: string | null;
   stay_minutes?: number | null;
   is_done?: boolean | null;
   [extra: string]: unknown; // 其他欄位原樣保留，移出後按復原時要放回去
+}
+
+// 個人標記，每個帳號對每個景點最多一列
+export interface SpotMark {
+  user_id: string;
+  spot_id: string;
+  user_email: string;
+  is_must: boolean;
+  visited_at?: string | null;
 }
 
 export interface Route {
@@ -188,6 +198,7 @@ export interface Data {
   shelf: Shelf | null; // null = 收藏沒讀到，只影響收藏分頁
   resources: Resources | null; // 優惠券與地鐵圖，都是公開內容；null = 沒讀到
   notes: TripNote[] | null; // 注意事項，RLS 只給看得到的；null = 沒讀到
+  marks: SpotMark[] | null; // 必去；站長讀到全部人的，其他人只有自己的，訪客是空的；null = 沒讀到
   countries: Country[];
   trips: Trip[];
   types: SpotType[];

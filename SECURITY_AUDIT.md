@@ -238,6 +238,15 @@
 - 新公開 bucket `subway_files`(單檔 20MB、只收文件格式)：上傳、刪除、列出檔案只限 `is_admin()`，另有兩條 restrictive 政策擋掉其他寬鬆政策。訪客那條不呼叫 `is_admin()`，避免影響其他 bucket 的讀取
 - **公開空間**：拿到網址的人都打得開。表單有提醒有個資的檔案要放注意事項
 
+### 商圈與個人標記(2026-12-25)
+
+- 新表 `zones`：全開讀(只有公開地名與座標)，寫入只限 `is_admin()`；`anon` 只給 SELECT
+- 新表 `spot_marks`：讀取限本人或 `is_admin()`；新增與修改要是本人、`user_email` 等於登入的 Email、且 `can_mark_spot(spot_id)`；刪除只要是本人，所以權限被收回後仍可清掉自己的。`anon` 沒有任何權限(實查 401)
+- 新函式 `can_mark_spot(uuid)`：`security definer`，範圍同「標想買」；不公開的景點另需 `can_edit_trip`，所以不能用來探測住宿。`anon` 無執行權限
+- **`day_spots` 寫入規則調整**：有 `zone_id` 的列不檢查「景點同一趟」(沒有景點)，仍要 `can_edit_trip`；`day_spots_spot_or_zone` 限制保證景點與商圈只能有一個，不能藉 `zone_id` 夾帶別趟的景點
+- 權限模擬(使用者在 SQL Editor 執行，全部撤回)：站長排商圈與標必去可以；別趟景點、陌生帳號排商圈、陌生帳號標必去都擋下
+- 必去不存進離線快取；朋友的按鈕下方寫明「只有你和站長看得到」
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)
