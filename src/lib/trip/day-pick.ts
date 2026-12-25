@@ -19,7 +19,9 @@ let pickDay = '';
 let query = '';
 
 const dayById = (id: string) => state.data.days.find((d) => String(d.id) === id) ?? null;
-const point = (s: Spot | null): LatLng | null => (s && s.lat != null && s.lng != null ? { lat: Number(s.lat), lng: Number(s.lng) } : null);
+export const place = (s: Spot | null): LatLng | null => (s && s.lat != null && s.lng != null ? { lat: Number(s.lat), lng: Number(s.lng) } : null);
+// 那一天最後一個有座標的站
+export const lastPlace = (stops: DaySpot[]) => [...stops].reverse().map((x) => spotById(x.spot_id)).find((s) => place(s)) ?? null;
 const nextIndex = (stops: DaySpot[]) => (stops.length ? Math.max(...stops.map((x) => x.order_index)) + 1 : 0);
 
 const removeAdded = (ids: string[]) => async () => {
@@ -27,19 +29,31 @@ const removeAdded = (ids: string[]) => async () => {
   removeDaySpots(ids);
 };
 
+// 加到那一天最後，附復原。清單與地圖共用
+export async function addStop(dayId: string, spotId: string, el?: HTMLElement): Promise<boolean> {
+  let added: string[] = [];
+  const ok = await runWrite('加入景點', async () => {
+    const rows = await insertDaySpots([{ day_id: dayId, spot_id: spotId, order_index: nextIndex(stopsOf(dayId)) }]);
+    added = rows.map((x) => String(x.id));
+    state.data.daySpots.push(...rows);
+  }, el);
+  if (ok) toast(`加為第 ${stopsOf(dayId).length} 站`, () => void runWrite('復原', removeAdded(added)));
+  return ok;
+}
+
 // ---- 加入景點 ----
 
 function pickList(day: TripDay) {
   const stops = stopsOf(day.id);
-  const last = [...stops].reverse().map((x) => spotById(x.spot_id)).find((s) => point(s)) ?? null;
-  const from = point(last);
+  const last = lastPlace(stops);
+  const from = place(last);
   const all = spotsOf(state.tripId);
   const found = query.trim()
     ? filterSpots(all, { ...NO_FILTERS, q: query }, spotInfo())
     : all.filter((s) => statusOf(s) === 'want');
   const list = found
     .map((s) => {
-      const at = point(s);
+      const at = place(s);
       return { s, meters: from && at ? between(from, at) : null };
     })
     .sort((a, b) => (a.meters ?? Infinity) - (b.meters ?? Infinity));
@@ -118,16 +132,7 @@ actions['pick-toggle'] = (spotId, el) => {
     });
     return;
   }
-  let added: string[] = [];
-  void runWrite('加入景點', async () => {
-    const rows = await insertDaySpots([{ day_id: pickDay, spot_id: spotId, order_index: nextIndex(stops) }]);
-    added = rows.map((x) => String(x.id));
-    state.data.daySpots.push(...rows);
-  }, el).then((ok) => {
-    if (!ok) return;
-    refocus();
-    toast(`加為第 ${stopsOf(pickDay).length} 站`, () => void runWrite('復原', removeAdded(added)));
-  });
+  void addStop(pickDay, spotId, el).then((ok) => ok && refocus());
 };
 
 // ---- 順路還可以去 ----
@@ -136,14 +141,14 @@ export function nearbyHtml(day: TripDay) {
   const stops = stopsOf(day.id)
     .map((x) => ({ x, spot: spotById(x.spot_id) }))
     .flatMap(({ x, spot }) => {
-      const at = point(spot);
+      const at = place(spot);
       return spot && at ? [{ ...at, id: String(x.id), name: spot.name }] : [];
     });
   const used = new Set(daysOf(state.tripId).flatMap((d) => stopsOf(d.id).map((x) => String(x.spot_id))));
   const candidates = spotsOf(state.tripId)
     .filter((s) => statusOf(s) === 'want' && !used.has(String(s.id)) && !isChain(s) && !isLodging(s))
     .flatMap((s) => {
-      const at = point(s);
+      const at = place(s);
       return at ? [{ ...at, spot: s }] : [];
     });
   const found = suggestNearby(stops, candidates);

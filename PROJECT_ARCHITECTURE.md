@@ -289,6 +289,7 @@ if (!session) {
 - **整站管理**:`manage.ts`(國家、收藏協作者、景點類型、收藏分類、沒有歸屬的景點),只有站長看得到。有資料在用的國家／類型不給刪(送出前再向資料庫查一次)；分類可刪，收藏的 `category_id` 由資料庫清空
 - **AI 助手**:`ai.ts` 面板;登入憑證由 `trip.astro` 經 `app.setUser(user, token)` 傳入。`/api/ai-assistant` 回應的 `changed` 為真就重讀資料。開面板前先收掉其他面板
 - **地圖點地標新增**(2026-12-24):`map.ts` 只在景點分頁且可編輯時打開 `clickableIcons`,點到地標攔下 Google 預設視窗,交給 `place-card.ts`。查地點用 `spot-form.ts` 的 `fetchPlace`(與貼連結同一組欄位,每開一張卡片查一次);「加入這趟」直接存,不開表單
+- **行程頁從地圖挑景點 `map-pick.ts`**(2026-12-25):`state.picking` 打開時,`view-plan.ts` 把 `spot-filter.ts` 的 `pickable()`(想去的、有座標、當天還沒有的)交給 `showPlan` 的第四個參數,和當天編號一起畫;手機沿用景點頁的整頁地圖版面(`data-mode='map'`)。點標記、點疊在一起的標記在 `app.ts` 依 `state.picking` 分流。加入走 `day-pick.ts` 的 `addStop()`,和「加入景點」清單共用。換分頁、換行程、回總覽、離線或沒有編輯權時自動關閉。`ta-keep` 標示這裡的小卡與「完成」在電腦版也要顯示
 - **多張照片欄位共用 `photos.ts`**(2026-12-24):景點與走法的表單用 `photosHtml`／`mountPhotos`(選了就上傳到 `travel_images`,按儲存才寫進資料),縮圖列用 `thumbs`。收藏、優惠券、地鐵圖用同檔的 `photoField`(按儲存才上傳,中途放棄不留檔案)
 - **收藏、優惠券、地鐵圖可放多張**(2026-12-24):全部照片存 `images`,`image_url` 固定是第一張(封面,`/trip-old` 也讀這欄)。讀取一律經 `more.ts` 的 `imagesOf`:舊資料沒有 `images`,或 `/trip-old` 改過 `image_url` 時,以 `image_url` 為準
 - **拖照片上傳 `src/lib/photo-drop.ts`**(全站共用,2026-12-24):`bindPhotoDrop(表單, input)` 把拖進來的檔案放進原本的 `<input type="file">` 再觸發 `change`,上傳與檢查沿用各頁自己的處理。框框要有 `data-photo-drop` 和 `data-photo-note`。擋下非圖片與 HEIC／TIFF;沒放在表單上時不讓瀏覽器打開檔案、離開頁面。`/trip`、`/posts`、`/notes` 使用中,往後新增照片欄位也用它

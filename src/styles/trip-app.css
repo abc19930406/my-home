@@ -230,6 +230,8 @@
 .ta-dot { width: 15px; height: 15px; border-radius: 50%; background: var(--c); border: 2px solid #fff; box-shadow: 0 1px 2px rgba(43, 35, 29, .4); transform: translateY(50%); cursor: pointer; }
 @media (max-width: 899px) {
   .ta-view[data-tab='plan'][data-map='on'][data-mode='open'] .ta-mapwrap { height: 184px; visibility: visible; }
+  /* 從地圖挑時，提示往上移，不蓋住「完成」(否則會誤按復原) */
+  .ta-app:has(.ta-keep) .ta-toast { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (min-width: 900px) {
   .ta-mapopen, .ta-mapbtns .ta-fold { display: none !important; }
@@ -463,7 +465,7 @@ a.ta-file:hover { background: var(--oak-soft); }
   .ta-view[data-map='off'] .ta-panel > * { max-width: 720px; margin-inline: auto; }
   .ta-view[data-map='off'] .ta-panel > .ta-grid { max-width: 1100px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
   .ta-mapbtns .ta-z { display: grid; }
-  .ta-fab, .ta-mcard { display: none !important; }
+  .ta-fab:not(.ta-keep), .ta-mcard:not(.ta-keep) { display: none !important; } /* ta-keep：行程頁從地圖挑 */
   .ta-float { left: 420px; }
   .ta-sheet { left: 50%; right: auto; top: 50%; bottom: auto; width: 520px; max-height: 86%; overflow: hidden; transform: translate(-50%, -50%); border-radius: 16px; animation: none; }
   .ta-layer.ta-side { left: 84px; right: auto; top: 56px; width: 420px; border-right: 1px solid var(--line); }

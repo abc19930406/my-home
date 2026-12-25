@@ -62,6 +62,14 @@ export function splitForMap(spots: Spot[], info: SpotInfo, options: { showChain:
   return { shown, hiddenChains };
 }
 
+// 行程頁從地圖挑：想去的、有座標的、那一天還沒有的；連鎖店的規則和景點頁一樣
+export const pickable = (spots: Spot[], inDay: Set<string>, info: SpotInfo, showChain: boolean): Spot[] =>
+  splitForMap(
+    spots.filter((s) => statusOf(s) === 'want' && !inDay.has(String(s.id))),
+    info,
+    { showChain, searching: false, currentId: null }
+  ).shown;
+
 // 組別由多到少，「其他地區」固定最後
 export function groupSpots(spots: Spot[], by: GroupBy, info: SpotInfo): [string, Spot[]][] {
   const label = (s: Spot) => {

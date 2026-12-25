@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countActiveFilters, filterSpots, groupSpots, NO_FILTERS, NO_TYPE, splitForMap } from '../../src/lib/trip/spot-filter.ts';
+import { countActiveFilters, filterSpots, groupSpots, NO_FILTERS, NO_TYPE, pickable, splitForMap } from '../../src/lib/trip/spot-filter.ts';
 
 const spot = (id, extra = {}) => ({ id, trip_id: 't', name: `店${id}`, lat: 35, lng: 139, status: 'want', ...extra });
 const spots = [
@@ -41,4 +41,9 @@ test('地圖：連鎖店預設不標，沒座標的不算', () => {
 test('分組：多到少，其他地區最後', () => {
   assert.deepEqual(groupSpots(spots, 'area', info).map((g) => [g[0], g[1].length]), [['台東區', 3], ['其他地區', 1]]);
   assert.equal(groupSpots(spots, 'sub', info)[0][0], 'shop（沒選子類型）');
+});
+test('從地圖挑：去過的、當天已有的、沒座標的不列；連鎖店看開關，排過別天的照列', () => {
+  const list = [...spots, spot('5', { scheduled: true }), spot('6', { chain: true, scheduled: true })];
+  assert.deepEqual(ids(pickable(list, new Set(), info, false)), ['1', '5', '6']);
+  assert.deepEqual(ids(pickable(list, new Set(['1', '6']), info, true)), ['2', '5']);
 });

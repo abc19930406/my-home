@@ -2,6 +2,7 @@
 import { nearbyHtml } from './day-pick';
 import { between, formatDistance, type LatLng } from './geo';
 import { modeIcon } from './legs';
+import { canPick, pickFloat, pickMarkers } from './map-pick';
 import { showPlan, type PlanLine, type PlanMark } from './map';
 import { notesOf } from './notes';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
@@ -22,7 +23,9 @@ export function renderPlan(frame: Frame) {
   const days = daysOf(state.tripId);
   if (state.day && !days.some((d) => d.day_number === state.day)) state.day = 0;
   const day = days.find((d) => d.day_number === state.day) ?? null;
-  frame.view.dataset.mode = state.planMap ? 'open' : 'fold';
+  state.picking = state.picking && canPick(day);
+  // 挑景點時，手機沿用景點頁的整頁地圖版面
+  frame.view.dataset.mode = state.picking ? 'map' : state.planMap ? 'open' : 'fold';
   frame.view.dataset.map = days.length ? 'on' : 'off';
   renderStrip(frame.bar, days);
   frame.panel.innerHTML = !days.length ? noDays() : day ? dayView(day) : overview(days);
@@ -30,6 +33,7 @@ export function renderPlan(frame: Frame) {
   if (list && canEdit()) bindDrag(list, frame.panel);
   if (days.length) renderMap(frame.mapui, days, day);
   else frame.mapui.innerHTML = '';
+  frame.float.innerHTML = state.picking && day ? pickFloat(day) : '';
 }
 
 // ---- 天數列 ----
@@ -163,7 +167,9 @@ function dayView(day: TripDay) {
   const list = stops.length
     ? `<ol class="ta-stops" data-day="${esc(day.id)}">${stops.map((x, i) => stopHtml(x, i, stops, edit)).join('')}</ol>`
     : empty('map-pin-plus', `第 ${day.day_number} 天還是空的`, edit ? '按「加入景點」，從收集好的景點裡挑。' : '這一天還在規劃。');
-  const add = edit ? `<button type="button" class="${stops.length ? 'ta-ghost' : 'ta-main'} ta-w" data-a="pick" data-v="${esc(day.id)}">${icon('plus')}加入景點</button>` : '';
+  const add = edit
+    ? `<div class="ta-go"><button type="button" class="${stops.length ? 'ta-ghost' : 'ta-main'}" data-a="pick" data-v="${esc(day.id)}">${icon('plus')}加入景點</button>${canPick(day) && !state.picking ? `<button type="button" class="ta-ghost" data-a="map-pick">${icon('map-pin-plus')}從地圖挑</button>` : ''}</div>`
+    : '';
   return `<div class="ta-pad">${mapClosed()}${tripNote()}<div class="ta-dayhd"><div><h2>${esc(day.title || `第 ${day.day_number} 天`)}</h2><p>${sub}</p></div>${route}${menu}</div>${card}${list}${add}${edit && stops.length ? nearbyHtml(day) : ''}</div>`;
 }
 
@@ -192,17 +198,24 @@ function renderMap(mapui: HTMLElement, days: TripDay[], day: TripDay | null) {
     });
     lines.push({ color, points: path });
   }
-  showPlan(marks, lines, `plan:${state.tripId}:${state.day}`);
-  mapui.innerHTML = `<div class="ta-mapbtns">
+  const picks = state.picking && day ? pickMarkers(day) : [];
+  showPlan(marks, lines, `plan:${state.tripId}:${state.day}`, picks);
+  const hint = state.picking
+    ? `<div class="ta-maphint" role="status">${picks.length ? `點景點，加進第 ${state.day} 天` : '沒有可以挑的景點了'}</div>`
+    : canPick(day)
+      ? `<button type="button" class="ta-maphint" data-a="map-pick"><b>${icon('map-pin-plus')} 挑景點</b></button>`
+      : '';
+  mapui.innerHTML = `${hint}<div class="ta-mapbtns">
 <button type="button" data-a="fit" aria-label="顯示全部">${icon('focus-centered')}</button>
-<button type="button" class="ta-z" data-a="locate" aria-label="我的位置">${icon('current-location')}</button>
+<button type="button"${state.picking ? '' : ' class="ta-z"'} data-a="locate" aria-label="我的位置">${icon('current-location')}</button>
 <button type="button" class="ta-z" data-a="zoom-in" aria-label="放大">${icon('plus')}</button>
 <button type="button" class="ta-z" data-a="zoom-out" aria-label="縮小">${icon('minus')}</button>
-<button type="button" class="ta-fold" data-a="fold-map" aria-label="收起地圖">${icon('chevron-up')}</button></div>`;
+${state.picking ? '' : `<button type="button" class="ta-fold" data-a="fold-map" aria-label="收起地圖">${icon('chevron-up')}</button>`}</div>`;
 }
 
 actions.day = (value) => {
   state.day = Number(value);
+  state.currentId = null;
   const panel = $('.ta-panel');
   if (panel) panel.scrollTop = 0;
   render();

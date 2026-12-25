@@ -23,6 +23,7 @@ export const state = {
   tripId: null as string | null,
   day: 0, // 行程頁：0 是總覽
   planMap: true, // 手機的行程頁地圖可以收起來
+  picking: false, // 行程頁正在從地圖挑景點
   filters: { ...NO_FILTERS } as Filters,
   showChain: false,
   by: 'area' as GroupBy,
@@ -145,6 +146,7 @@ export function setTrip(id: string | null) {
   state.day = todayOf(id); // 旅行期間直接看當天，其他時候是總覽
   state.filters = { ...NO_FILTERS };
   state.showChain = false;
+  state.picking = false;
   state.currentId = null;
   state.openSpotId = null;
   state.selection = null;

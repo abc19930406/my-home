@@ -163,16 +163,16 @@ export function showMarkers(next: Marker[], key: string, canPick = false) {
   drawLines();
 }
 
-// key 改變(換行程或換天)時才重新決定視野；排序、編輯都不移動地圖
-export function showPlan(marks: PlanMark[], routes: PlanLine[], key: string) {
+// key 改變(換行程或換天)時才重新決定視野；排序、編輯都不移動地圖。picks 是正在挑的時候，存過還沒排進這天的景點
+export function showPlan(marks: PlanMark[], routes: PlanLine[], key: string, picks: Marker[] = []) {
   mode = 'plan';
   syncPicking();
-  markers = [];
+  markers = picks;
   planMarks = marks;
   planLines = routes;
-  if (key !== viewKey && marks.length) {
+  if (key !== viewKey && (marks.length || picks.length)) {
     viewKey = key;
-    fit(marks);
+    fit(marks.length ? marks : initialViewPoints(picks));
   }
   draw();
   drawLines();
@@ -180,7 +180,7 @@ export function showPlan(marks: PlanMark[], routes: PlanLine[], key: string) {
 
 const syncPicking = () => map?.setOptions({ clickableIcons: mode === 'spots' && pickable });
 
-export const fitAll = () => fit(mode === 'plan' ? planMarks : markers);
+export const fitAll = () => fit(mode !== 'plan' ? markers : planMarks.length ? planMarks : initialViewPoints(markers));
 export const zoomBy = (delta: number) => map?.setZoom(map.getZoom() + delta);
 
 export function panTo(point: LatLng, minZoom = 13) {

@@ -3,6 +3,7 @@
 import { loadData, loadIdentity, useClient } from './data';
 import { initLogin } from './login';
 import { initMap } from './map';
+import { openPickStack, selectPick } from './map-pick';
 import { GUEST, resolveIdentity } from './permissions';
 import { initRefresh } from './refresh';
 import { closeSheets, hideToast, initSheets, refreshSheets, toast } from './sheet';
@@ -88,7 +89,6 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     frame.view.dataset.map = spots ? 'on' : 'off';
     if (ready && state.tab === 'plan') {
       resetBar();
-      frame.float.innerHTML = '';
       renderPlan(frame);
     } else if (ready && state.tab === 'items') {
       resetBar();
@@ -201,6 +201,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     hideToast();
     state.tab = value as Tab;
     state.selection = null;
+    state.picking = false;
     state.currentId = null;
     frame.panel.scrollTop = 0;
     render();
@@ -225,9 +226,9 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
 
   render();
   void initMap(get('map'), {
-    select: selectOnMap,
+    select: (id) => (state.picking ? selectPick(id) : selectOnMap(id)),
     open: (id) => actions.spot(id, document.body),
-    stack: openStack,
+    stack: (ids) => (state.picking ? openPickStack(ids) : openStack(ids)),
     longPress: (point) => void openSpotFormAt(point),
     place: (placeId) => void openPlaceCard(placeId),
     notice: (message) => toast(message),
