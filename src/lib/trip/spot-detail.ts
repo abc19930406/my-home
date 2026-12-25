@@ -4,11 +4,12 @@ import { between, formatDistance, nearby } from './geo';
 import { directionsUrl, searchUrl } from './maps-url';
 import { canSeen, hostPill, isMust, ratingText, showMustButton } from './mark-actions';
 import { othersWhoWant } from './marks';
+import { isHostTrip, whoSees } from './own-trip';
 import { thumbs } from './photos';
 import { closeSheets, confirmSheet, openSheet, popSheet, toast } from './sheet';
 import {
   areaOfSpot, asNewRows, canEdit, dayNumbersOf, daysOf, emojiOf, isChain, isLodging, nextIndex, removeDaySpots, removeSpots,
-  render, rowsOf, spotById, spotsOf, state, statusOf, stopCount, stopOf, stopsOf, subtypeOf, typeName, typeOf, tracksOwn, upsertSpots, writeUrl, zonesHere,
+  render, rowsOf, spotById, spotsOf, state, statusOf, stopCount, stopOf, stopsOf, subtypeOf, typeName, typeOf, tracksOwn, upsertSpots, writeUrl, zonesHere, tripById,
 } from './store';
 import { openSpotForm } from './spot-form';
 import type { Spot } from './types';
@@ -48,7 +49,7 @@ function mustHtml(s: Spot) {
   const { userId, isAdmin } = state.identity;
   const on = isMust(s);
   const button = showMustButton(s)
-    ? `<button type="button" class="ta-mustb" data-a="must" data-v="${esc(s.id)}" aria-pressed="${on}">${icon(on ? 'star-filled' : 'star')}${on ? '必去' : '標成必去'}</button>${userId && !isAdmin ? '<p class="ta-sub ta-mt8">只有你和站長看得到</p>' : ''}`
+    ? `<button type="button" class="ta-mustb" data-a="must" data-v="${esc(s.id)}" aria-pressed="${on}">${icon(on ? 'star-filled' : 'star')}${on ? '必去' : '標成必去'}</button>${userId && !isAdmin && (isHostTrip(tripById(s.trip_id)) || !s.is_private) ? `<p class="ta-sub ta-mt8">${whoSees(tripById(s.trip_id), '只有你和站長看得到')}</p>` : ''}`
     : '';
   const others = isAdmin ? othersWhoWant(state.data.marks, s.id, userId, state.data.shelf?.friends ?? {}) : [];
   return button + (others.length ? `<p class="ta-mt8"><span class="ta-pill ta-g ta-also">${icon('star')} ${esc(others.join('、'))}也想去</span></p>` : '');
@@ -65,7 +66,7 @@ function detailView(id: string) {
     sub ? `<span class="ta-pill ta-g">${esc(sub.emoji || '')} ${esc(sub.name)}</span>` : '',
     `<span class="ta-pill ta-g">${esc(areaOfSpot(s))}</span>`,
     days.length ? `<span class="ta-pill">排在第 ${days.join('、')} 天</span>` : '',
-    s.is_private ? `<span class="ta-pill ta-g">${icon('lock')} 只有站長和協作者看得到</span>` : '',
+    s.is_private ? `<span class="ta-pill ta-g">${icon('lock')} ${whoSees(tripById(s.trip_id), '只有站長和協作者看得到')}</span>` : '',
     statusOf(s) === 'visited' ? `<span class="ta-pill ta-ok">去過了${tracksOwn(s) ? '' : ratingText(s, '・')}</span>` : '',
     hostPill(s),
   ].join('');

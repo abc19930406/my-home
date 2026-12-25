@@ -9,7 +9,8 @@ import { othersWhoWant } from './marks';
 import { formatStay } from './plan';
 import { closeSheets, hideToast } from './sheet';
 import { setDone } from './stop-actions';
-import { canEdit, colorOf, daysOf, emojiOf, kindName, render, rowsOf, state, statusOf, subtypeOf, todayOf, typeOf, zoneById, zonesHere } from './store';
+import { whoSees } from './own-trip';
+import { canEdit, colorOf, daysOf, emojiOf, kindName, render, rowsOf, state, statusOf, subtypeOf, todayOf, trip, typeOf, zoneById, zonesHere } from './store';
 import type { DaySpot, Spot, TripDay, Zone } from './types';
 import { $, actions, chip, empty, esc, externalLink, icon, mustStar } from './ui';
 import type { Frame } from './view-spots';
@@ -161,7 +162,7 @@ function panelHtml(zone: Zone, all: Spot[], list: Spot[], on: Row | null) {
   const more = shown.length < rest.length ? `<div class="ta-pad ta-tight0"><button type="button" class="ta-ghost ta-w" data-a="here-more">再看 ${rest.length - shown.length} 個比較遠的</button></div>` : '';
   const hint =
     !here && canMarkHere() && all.some((s) => statusOf(s) === 'want') && !all.some(isMust)
-      ? `<p class="ta-hint">按星星挑兩三個一定要去的。${isAdmin ? '其他就當備案。' : '這是你自己的，只有你和站長看得到。'}</p>`
+      ? `<p class="ta-hint">按星星挑兩三個一定要去的。${isAdmin ? '其他就當備案。' : `這是你自己的，${whoSees(trip(), '只有你和站長看得到')}。`}</p>`
       : '';
   const blank = !want.length
     ? empty(

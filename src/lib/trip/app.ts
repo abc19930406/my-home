@@ -9,10 +9,10 @@ import { syncHere } from './here-mode';
 import { initRefresh } from './refresh';
 import { closeSheets, hideToast, initSheets, refreshSheets, syncHistory, toast, usePages } from './sheet';
 import {
-  applyUrl, clearCache, emptyData, readCache, readUrl, saveCache, setRenderer, setTrip, state, trip, tripById, writeUrl,
+  applyUrl, clearCache, emptyData, openFirstTrip, ownsTrips, readCache, readUrl, saveCache, setRenderer, state, trip, tripById, writeUrl,
   type Tab,
 } from './store';
-import { initialSelection } from '../trip-order';
+import { canStartOwn, isHostTrip } from './own-trip';
 import { openSpot } from './spot-detail';
 import { openSpotFormAt } from './spot-form';
 import { openPlaceCard } from './place-card';
@@ -73,9 +73,11 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     const account = !identity.userId
       ? '<button type="button" class="ta-login" data-a="login">登入</button>'
       : `<button type="button" class="ta-ib" data-a="account" aria-label="帳號"><span class="ta-ava">${esc((identity.email || '?')[0].toUpperCase())}</span></button>`;
+    // 兩份的名稱常常相同，標出是誰的。站長自己的、訪客、名單外的人不標
+    const own = !t ? '' : isHostTrip(t) ? (ownsTrips() ? '站長的' : '') : identity.isAdmin ? '朋友的' : '我的';
     top.innerHTML = `${identity.isAdmin ? `<button type="button" class="ta-ib ta-mobile" data-a="home" aria-label="回首頁">${icon('home')}</button>` : ''}
-<button type="button" class="ta-tripbtn" data-a="trips" aria-haspopup="dialog"${state.phase === 'ready' ? '' : ' disabled'}><span aria-hidden="true">${esc(t?.emoji || '🧳')}</span><span class="ta-t">${esc(t?.name ?? (state.phase === 'loading' ? '讀取中' : '選擇行程'))}</span>${icon('chevron-down')}</button>
-<span class="ta-sp"></span>${identity.isAdmin && state.phase === 'ready' && t ? `<button type="button" class="ta-ib" data-a="ai" aria-label="AI 助手">${icon('sparkles')}</button>` : ''}${state.phase === 'loading' ? '' : account}`;
+<button type="button" class="ta-tripbtn" data-a="trips" aria-haspopup="dialog"${state.phase === 'ready' ? '' : ' disabled'}><span aria-hidden="true">${esc(t?.emoji || '🧳')}</span><span class="ta-t">${esc(t?.name ?? (state.phase === 'loading' ? '讀取中' : '選擇行程'))}</span>${own ? `<span class="ta-own">${own}</span>` : ''}${icon('chevron-down')}</button>
+<span class="ta-sp"></span>${identity.isAdmin && state.phase === 'ready' && t && isHostTrip(t) ? `<button type="button" class="ta-ib" data-a="ai" aria-label="AI 助手">${icon('sparkles')}</button>` : ''}${state.phase === 'loading' ? '' : account}`;
   }
 
   const notices = () =>
@@ -117,7 +119,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
       } else if (state.phase === 'failed') {
         frame.panel.innerHTML = empty('search-off', '讀取失敗', '請確認網路後再試一次。', '<button type="button" class="ta-main" data-a="retry">重試</button>');
       } else {
-        frame.panel.innerHTML = empty('map-pin-plus', '還沒有行程', state.identity.isAdmin ? '點上方的「選擇行程」新增第一趟。' : '規劃好之後會出現在這裡。');
+        frame.panel.innerHTML = empty('map-pin-plus', '還沒有行程', state.identity.isAdmin ? '點上方的「選擇行程」新增第一趟。' : canStartOwn(state.identity) ? '點上方的「選擇行程」開一趟你自己的。' : '規劃好之後會出現在這裡。');
       }
     } else {
       renderSpots(frame);
@@ -153,7 +155,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     if (seq !== loadSeq) return;
 
     state.identity = identity;
-    const cached = data ? null : readCache();
+    const cached = data ? null : readCache(current?.id ?? null);
     if (data) state.data = data;
     else if (state.phase !== 'ready') state.data = cached ?? emptyData();
     state.offline = !data;
@@ -167,7 +169,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
         const open = state.openSpotId;
         if (open) openSpot(open);
       } else if (!tripById(state.tripId)) {
-        setTrip(initialSelection(state.data.trips, state.data.countries).tripId);
+        openFirstTrip();
       }
       if (data) {
         state.loadedAt = Date.now();
@@ -196,7 +198,7 @@ export function startApp(root: HTMLElement, supabase: any, adminEmail: string) {
     state.data = { ...data, shelf: data.shelf ?? state.data.shelf, resources: data.resources ?? state.data.resources, marks: data.marks ?? state.data.marks };
     state.offline = false;
     state.loadedAt = Date.now();
-    if (!tripById(state.tripId)) setTrip(initialSelection(state.data.trips, state.data.countries).tripId);
+    if (!tripById(state.tripId)) openFirstTrip();
     saveCache();
     render();
     return 'ok';

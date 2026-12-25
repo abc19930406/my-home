@@ -107,7 +107,7 @@ export async function loadIdentity(user: { id: string; email?: string; user_meta
   const base = { userId: user.id, email, name: user.user_metadata?.name, adminEmail, allowed: false, tripPermissions: [], countryIds: [] as string[] };
   if (adminEmail && email === adminEmail) return resolveIdentity(base);
   const [allowed, trips, countries] = await Promise.all([
-    supabase.from('allowed_users').select('id').ilike('email', email),
+    supabase.from('allowed_users').select('email').ilike('email', email),
     supabase.from('trip_collaborators').select('trip_id, can_edit_wishlist, can_edit_itinerary').ilike('user_email', email),
     supabase.from('country_collaborators').select('country_id').ilike('user_email', email),
   ]);
@@ -115,7 +115,8 @@ export async function loadIdentity(user: { id: string; email?: string; user_meta
   if (failed) throw failed;
   return resolveIdentity({
     ...base,
-    allowed: !!allowed.data?.length,
+    // ilike 會把底線當成任意字，再比一次完全相同(和資料庫的 is_friend 一致)
+    allowed: (allowed.data ?? []).some((r: any) => String(r.email).toLowerCase() === email.toLowerCase()),
     tripPermissions: trips.data || [],
     countryIds: (countries.data || []).map((r: any) => String(r.country_id)),
   });
@@ -248,7 +249,7 @@ export async function insertSchedule(tripId: string, startDate: string): Promise
   expect(await supabase.from('trip_schedule').insert([{ trip_id: tripId, start_date: startDate }]).select('trip_id'), 1);
 }
 
-// 出發日只有站長能寫；trip_id 是主鍵，有就改、沒有就新增
+// 出發日只有行程主人能寫；trip_id 是主鍵，有就改、沒有就新增
 export async function saveSchedule(tripId: string, startDate: string | null): Promise<void> {
   const table = supabase.from('trip_schedule');
   const result = startDate

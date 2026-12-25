@@ -1,6 +1,7 @@
 // 站長的 AI 助手面板。問的是目前看的行程；它動過資料後重新讀一次。
 // 登入憑證由 trip.astro 傳進來(全頁唯一呼叫 getSession 的地方)。
 import { closeSheets, openSheet } from './sheet';
+import { isHostTrip } from './own-trip';
 import { state, trip } from './store';
 import { $, actions, esc, icon, linkify } from './ui';
 import { offlineBlocked, refresh } from './write';
@@ -56,7 +57,7 @@ async function send(text: string) {
 }
 
 actions.ai = () => {
-  if (!state.identity.isAdmin || !state.tripId || offlineBlocked()) return;
+  if (!state.identity.isAdmin || !state.tripId || !isHostTrip(trip()) || offlineBlocked()) return;
   // 先收掉其他面板：AI 刪掉景點時，底下的詳情面板關閉會把這個面板一起帶走
   closeSheets();
   openSheet({

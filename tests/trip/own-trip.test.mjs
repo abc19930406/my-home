@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isHostTrip, isMine, sameOwner } from '../../src/lib/trip/own-trip.ts';
+import { canStartOwn, isHostTrip, isMine, sameOwner, tripToOpen, whoSees, withoutTrips } from '../../src/lib/trip/own-trip.ts';
 import { canEditTrip, canMarkIn, canOwnTrip, GUEST, keepsOwnVisits, resolveIdentity } from '../../src/lib/trip/permissions.ts';
 import { tracksOwn } from '../../src/lib/trip/marks.ts';
 import { moveChoices } from '../../src/lib/trip/more.ts';
@@ -54,4 +54,41 @@ test('預設、順序、搬移都不混到別人的行程', () => {
   const second = { ...own, id: 'own2' };
   assert.deepEqual(moveChoices([host, own, second], 'own').map((t) => t.id), ['own2']);
   assert.deepEqual(moveChoices([host, own], 'host'), []);
+});
+
+test('誰能開自己的行程：只有朋友名單上的人', () => {
+  assert.deepEqual(Object.keys(who).filter((k) => canStartOwn(who[k])), ['mei', 'zhe']);
+  assert.equal(whoSees(host, '只有站長'), '只有站長');
+  assert.equal(whoSees(own, '只有站長'), '網站上只有你看得到');
+});
+
+test('先開哪一趟：上次開的 → 自己最新的 → 站長的預設', () => {
+  const countries = [{ id: 'jp', name: '日本' }];
+  const older = { ...own, id: 'old', created_at: '2026-12-01' };
+  const newer = { ...own, id: 'new', created_at: '2026-12-20' };
+  const list = [host, newer, older];
+  assert.equal(tripToOpen(true, list, countries, 'old'), 'old');
+  assert.equal(tripToOpen(true, list, countries, 'host'), 'host');
+  assert.equal(tripToOpen(true, list, countries, '已刪除'), 'new');
+  assert.equal(tripToOpen(true, [host], countries, null), 'host');
+  assert.equal(tripToOpen(false, list, countries, 'old'), 'host'); // 站長、訪客不看上次開的
+  assert.equal(tripToOpen(true, [], countries, null), null);
+});
+
+test('離線備存：拿掉一趟時，底下的資料一起拿掉', () => {
+  const data = {
+    countries: [], types: [], subtypes: [], zones: [{ id: 'z' }], shelf: null, marks: null,
+    trips: [host, own],
+    spots: [{ id: 'a', trip_id: 'host' }, { id: 'b', trip_id: 'own' }, { id: 'c', trip_id: null }],
+    days: [{ id: 'd1', trip_id: 'host' }, { id: 'd2', trip_id: 'own' }],
+    daySpots: [{ id: 1, day_id: 'd1', spot_id: 'a' }, { id: 2, day_id: 'd2', zone_id: 'z' }],
+    routes: [{ origin_spot_id: 'a', destination_spot_id: 'a' }, { origin_spot_id: 'b', destination_spot_id: 'b' }],
+    schedules: { host: '2027-01-01', own: '2027-02-01' },
+    notes: [{ id: 'n', trip_id: 'own' }],
+    resources: { coupons: [], maps: [], tripCategories: [{ trip_id: 'own' }, { trip_id: 'host' }] },
+  };
+  const left = withoutTrips(data, (t) => !isHostTrip(t));
+  assert.ok(!JSON.stringify({ ...left, zones: [] }).includes('"own"') && !JSON.stringify(left).includes('"b"'));
+  assert.deepEqual([left.spots.length, left.days.length, left.daySpots.length, left.routes.length, left.notes.length, left.resources.tripCategories.length], [2, 1, 1, 1, 0, 1]);
+  assert.equal(withoutTrips(data, () => false), data);
 });

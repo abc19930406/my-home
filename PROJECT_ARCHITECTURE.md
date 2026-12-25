@@ -274,7 +274,7 @@ if (!session) {
 - **畫面**:字串樣板 + `escapeHtml`,點擊用 `data-a` 委派。新增動作就在 `actions` 登記
 - **下拉刷新**:根元素加 `data-no-ptr`,`Layout.astro` 的下拉刷新會略過
 - **重新整理**(2026-12-24):`refresh.ts`。回到畫面時資料已超過 5 分鐘沒更新就自動重讀(看 `state.loadedAt`,**不可改用離開事件計時**:手機從主畫面開啟時事件可能等回來才送達),「更多」最上面有手動按鈕;失敗時畫面維持原狀。開著面板、批次選取、調整商圈、拖曳時不套用,面板關閉後再補;讀取期間有寫入(`writeMark` 改變)就丟掉那次結果,所以**寫入一律要走 `runWrite`**。每次同時抓 `/trip` 的 HTML 比對 `/_astro/` 檔名,有新版才整頁重新載入
-- **快取**:`localStorage` 的 `trip-cache-v2`(2026-12-25 加入商圈後改版，舊的 v1 會清掉)只存公開內容(不存 `is_private`),登出清掉;讀不到伺服器時唯讀顯示
+- **快取**:`localStorage` 的 `trip-cache-v3`(2026-12-25 記下帳號後改版，舊的 v1、v2 會清掉；朋友自己的行程只給同一個帳號看，站長看到的分享行程不存)只存公開內容(不存 `is_private`),登出清掉;讀不到伺服器時唯讀顯示
 - **返回鍵**(2026-12-25 改寫)：`sheet.ts` 的 `syncHistory()` 在歷史紀錄多放幾筆，第幾筆記在 `history.state.taDepth`。面板開著算一筆(疊幾層都算一筆)，商圈頁與調整商圈各算一筆(由 `usePages()` 登記)，所以按返回依序關掉面板、商圈頁，回到原本那一天。重新整理後只沿用網址記得的(`zone`、`spot`)。**新增全畫面的頁面要登記在 `usePages`，不可自行 `pushState`**
 - 每個檔案不超過 600 行
 - **行程頁**(第 3 階段):`view-plan.ts` 畫總覽與單日,`stop-actions.ts` 是每站與每天的寫入,`plan.ts` 是純函式(日期、路線分段、順路建議、排序)。排序先重讀該天再用一次 `upsert` 寫全部順序;天數對調與補號也用一次 `upsert`。`stop-drag.ts` 是拖曳(只有把手設 `touch-action:none`，放開才寫)，`day-pick.ts` 是加入景點與順路建議
@@ -283,7 +283,7 @@ if (!session) {
 - **出發日**是純日期 `YYYY-MM-DD`,一律當裝置當地日期,不可經過 `toISOString()`。訪客讀不到,也不存進離線快取
 - **地圖**只有一個實例:景點頁用 `showMarkers`,行程頁用 `showPlan`,兩者互相清掉標記。視野只在換行程、換天、按「顯示全部」時改變
 - **收藏**(第 4 階段):`items.ts` 是純函式(範圍、分類、想買數量),`view-items.ts` 圖鑑,`item-sheet.ts` 詳情,`item-form.ts` 表單,`item-actions.ts` 寫入(站長的想買寫 `japan_items`,其他人寫 `wishlist_items`),`buy-list.ts` 想買清單,`explore.ts` 探索日本。收藏資料放在 `Data.shelf`,讀失敗是 `null`、只影響收藏分頁。權限用 `permissions.ts` 的 `canWish`／`canAddItem`／`canEditItem`(對應資料庫的 `can_wishlist_item` 與 `japan_items` 寫入政策)
-- **收藏的離線備存**:`trip-cache-v2` 內的收藏只留自己的 `wishlist_items`,朋友的名字與想買不存。網站沒有 Service Worker,沒網路時無法重新打開網頁
+- **收藏的離線備存**:`trip-cache-v3` 內的收藏只留自己的 `wishlist_items`,朋友的名字與想買不存。網站沒有 Service Worker,沒網路時無法重新打開網頁
 - **刪除品項**:資料庫會連帶刪掉該品項的 `wishlist_items`(外鍵 CASCADE),Storage 的照片檔不會一起刪
 - **更多**(第 5 階段):`view-more.ts` 清單(沒內容又不能改的項目不顯示),`trip-settings.ts` 行程設定／協作者,`trip-delete.ts` 刪除行程(「一起刪除」時先刪行程再刪景點),`data-more.ts` 讀寫,`more.ts` 純函式
 - **優惠券與地鐵圖**:`resources.ts`;公開內容,和其他資料一起讀進 `Data.resources` 並存離線快取,讀失敗只影響這兩項。能編輯行程的人點分類會寫進 `trip_subway_categories`,其他人只是暫時篩選。地鐵圖可修改、可附文件(2026-12-24):圖片仍在 `travel_subway_maps` 空間與 `images` 欄位,文件在公開空間 `subway_files` 與 `files` 欄位(格式同注意事項附件);改分類後舊分類沒有圖時,`saveMap` 會把引用它的行程分類與走法一起改到新分類(判斷在 `more.ts` 的 `emptiedCategory`)
@@ -292,9 +292,9 @@ if (!session) {
 - **地圖點地標新增**(2026-12-24):`map.ts` 只在景點分頁且可編輯時打開 `clickableIcons`,點到地標攔下 Google 預設視窗,交給 `place-card.ts`。查地點用 `spot-form.ts` 的 `fetchPlace`(與貼連結同一組欄位,每開一張卡片查一次);「加入這趟」直接存,不開表單
 - **行程頁從地圖挑景點 `map-pick.ts`**(2026-12-25):`state.picking` 打開時,`view-plan.ts` 把 `spot-filter.ts` 的 `pickable()`(想去的、有座標、當天還沒有的)交給 `showPlan` 的第四個參數,和當天編號一起畫;手機沿用景點頁的整頁地圖版面(`data-mode='map'`)。點標記、點疊在一起的標記在 `app.ts` 依 `state.picking` 分流。加入走 `day-pick.ts` 的 `addStop()`,和「加入景點」清單共用。換分頁、換行程、回總覽、離線或沒有編輯權時自動關閉。`ta-keep` 標示這裡的小卡與「完成」在電腦版也要顯示
 - **必去**(2026-12-25，`ZONE_SPEC.md` 第 1 階段)：每個帳號各自一份，存在 `spot_marks`，讀進 `Data.marks`(站長讀到全部人的，其他人只有自己的；訪客不送查詢；`null` 是沒讀到，按鈕與「我的必去」會藏起來)。`marks.ts` 是純函式，`mark-actions.ts` 是寫入；拿掉時刪掉那一列，那一列記著去過才改 `is_must`。能不能標用 `permissions.ts` 的 `canMark`(對應資料庫 `can_mark_spot`)，權限被收回的人仍可拿掉自己標過的。**不存進離線快取**
-- **行程主人**(2026-12-25，`FRIEND_TRIP_SPEC.md` 第 1 階段)：`trips.owner_email` 空白是站長的行程，有信箱是那位朋友自己的；沒有這個欄位時當成站長的。判斷只在 `own-trip.ts`(`isHostTrip`、`isMine`、`sameOwner`)與 `permissions.ts`：`canEditTrip(identity, trip)` 收**行程物件**，不收編號，朋友的行程只有本人能改，站長也不行；`canOwnTrip` 管名稱、出發日、刪除。要列「站長的行程」用 `hostTrips()`，不要用 `trips()`。
+- **行程主人**(2026-12-25，`FRIEND_TRIP_SPEC.md` 第 1 階段)：`trips.owner_email` 空白是站長的行程，有信箱是那位朋友自己的；沒有這個欄位時當成站長的。判斷只在 `own-trip.ts`(`isHostTrip`、`isMine`、`sameOwner`)與 `permissions.ts`：`canEditTrip(identity, trip)` 收**行程物件**，不收編號，朋友的行程只有本人能改，站長也不行；`canOwnTrip` 管名稱、出發日、刪除。要列「站長的行程」用 `hostTrips()`，不要用 `trips()`。「誰看得到」的文字一律經 `whoSees(trip, 站長行程的文字)`。沒有指定行程時一律呼叫 `store.ts` 的 `openFirstTrip()`(規則在 `tripToOpen`)，不要自己挑。畫面要不要分「我的／站長的」看 `ownsTrips()`，能不能開行程看 `canStartOwn()`。
 - **`day_spots` 會有商圈的列**(2026-12-25)：`spot_id` 與 `zone_id` 二選一。行程頁的站序、站數、拖曳用 `store.ts` 的 `rowsOf()`(含商圈)，一站的名稱與位置用 `stopOf()`；`stopsOf()` 只有固定的點，用在走法與順路建議。**寫入順序一律用 `rowsOf()`／`nextIndex()`**，否則會和商圈的 `order_index` 撞在一起。AI 助手只重排景點，用 `plan.ts` 的 `reorderSpots`，商圈留在原位；當天有商圈時另給它 `stops_in_order`
-- **商圈**(2026-12-25，`ZONE_SPEC.md` 第 2 階段)：景點屬於哪一區**不存進資料庫**，由 `zone.ts` 依座標即時計算(範圍內最近的中心)，畫面用 `store.ts` 的 `zonesHere()` 取得，畫一次只呼叫一次。住宿與不公開的景點不屬於任何商圈，任何身份看到的都一樣。`view-zone.ts` 是商圈頁(網址 `zone=<id>`)，`zone-actions.ts` 是排進某一天，`zone-manage.ts` 是站長的新增、調整、刪除(編輯中的內容在 `state.draft`)。沒有景點落在商圈裡的行程，不出現任何商圈功能，分組維持依地區
+- **商圈**(2026-12-25，`ZONE_SPEC.md` 第 2 階段)：景點屬於哪一區**不存進資料庫**，由 `zone.ts` 依座標即時計算(範圍內最近的中心)，畫面用 `store.ts` 的 `zonesHere()` 取得，畫一次只呼叫一次。住宿與不公開的景點不屬於任何商圈，任何身份看到的都一樣。`view-zone.ts` 是商圈頁(網址 `zone=<id>`)，`zone-actions.ts` 是排進某一天，`zone-manage.ts` 是站長的新增、調整、刪除(編輯中的內容在 `state.draft`)。沒有景點落在商圈裡的行程，不出現任何商圈功能，分組維持依地區；朋友自己的行程例外，`zonesToPick()` 會列出這個國家的全部商圈
 - **去過只能用 `store.ts` 的 `statusOf()` 判斷**(2026-12-25，`ZONE_SPEC.md` 5.1)，各畫面不可自己讀 `spots.status`：能編輯這一趟的人、訪客、不能標的人看共用的 `spots.status`；其他能標的人(朋友、收藏協作者)看自己的 `spot_marks.visited_at`，沒讀到標記時當成想去。規則是 `marks.ts` 的純函式。寫入走 `mark-actions.ts` 的 `actions.seen`，按鈕一律用同檔的 `seenButton()`；批次標去過、當天卡片與選單的「到了」只有可編輯的人能用，直接寫 `spots.status`。**時間軸與地圖的打勾只能用 `stopDone()` 判斷**，不可直接讀 `day_spots.is_done`：各記各的人看自己的去過，商圈那一列不打勾；其他人看共用的 `is_done`。必去與去過在 `spot_marks` 同一列，`data.ts` 的 `saveMark` 只寫有改的那一欄，兩個都沒有才刪；權限被收回的人資料庫只准刪除，所以整列刪掉
 - **我在這裡**(2026-12-25，`ZONE_SPEC.md` 第 3 階段)：`here.ts` 是純函式(排序、太遠、不夠準)，`here-mode.ts` 是開關與重抓，`position.ts` 是取得座標的唯一入口(地圖的「我的位置」也用它)。不持續追蹤，只在按下、從背景回來(`refresh.ts` 的 `onBack`，10 秒內不重複)、標「到了」之後、按重新定位時抓；手指在捲動就等停下來才重排。**座標只放在 `here-mode.ts` 與 `map.ts` 的變數，不可放進 `state`、網址、快取或記錄**，離開那個商圈就清掉(`syncHere`)
 - **「已排進行程」有兩種**：`isPlanned` 含已排商圈裡的景點，用在篩選「還沒排」與總覽；`isScheduled` 只看單獨排進去的，用在地圖標不標連鎖店

@@ -48,6 +48,15 @@ async function assertUnused(table: string, column: string, value: unknown, messa
   if ((await listWhere(table, column, value)).length) throw new Error(message);
 }
 
+// 站長看不到朋友的行程，有沒有在用要等資料庫的外鍵擋下來才知道
+async function deleteShared(table: string, id: unknown, what: string) {
+  try {
+    await deleteRow(table, id);
+  } catch (err: any) {
+    throw new Error(/foreign key constraint/i.test(err?.message ?? '') ? `可能有朋友的行程在用這個${what}，不能刪` : err.message);
+  }
+}
+
 function confirmDelete(title: string, message: string, label: string, run: () => Promise<void>) {
   confirmSheet({ title, message, confirm: '刪除', run: () => void runWrite(label, run).then((ok) => ok && toast('刪掉了')) });
 }
@@ -124,7 +133,7 @@ actions['country-delete'] = (id) => {
   confirmDelete(`刪除國家「${country.name}」？`, '這個國家的商圈和收藏協作者名單也會移除。刪掉就找不回來了。', '刪除國家', async () => {
     await assertUnused('trips', 'country_id', id, blocked);
     await assertUnused('japan_items', 'country_id', id, blocked);
-    await deleteRow('countries', id);
+    await deleteShared('countries', id, '國家');
     state.data.countries = state.data.countries.filter((c) => !same(c.id, id));
     state.data.zones = state.data.zones.filter((z) => !same(z.country_id, id));
   });
@@ -273,7 +282,7 @@ actions['type-delete'] = (id) => {
   if (used) return toast(blocked);
   confirmDelete(`刪除類型「${type.name}」？`, '底下的子類型會一起刪掉。', '刪除類型', async () => {
     await assertUnused('spots', 'spot_type_id', id, blocked);
-    await deleteRow('spot_types', id);
+    await deleteShared('spot_types', id, '類型');
     state.data.types = state.data.types.filter((t) => !same(t.id, id));
     state.data.subtypes = state.data.subtypes.filter((s) => !same(s.spot_type_id, id));
   });
@@ -287,7 +296,7 @@ actions['subtype-delete'] = (id) => {
   if (used) return toast(blocked);
   confirmDelete(`刪除子類型「${sub.name}」？`, '刪掉就找不回來了。', '刪除子類型', async () => {
     await assertUnused('spots', 'spot_subtype_id', id, blocked);
-    await deleteRow('spot_subtypes', id);
+    await deleteShared('spot_subtypes', id, '子類型');
     state.data.subtypes = state.data.subtypes.filter((s) => !same(s.id, id));
   });
 };

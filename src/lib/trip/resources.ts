@@ -7,7 +7,8 @@ import { removeSubwayFiles, subwayFileUrl, uploadSubwayFile } from './data-notes
 import { activeCategories, emptiedCategory, imagesOf } from './more';
 import { fileField, fileRow, filesHtml, isImage, photoField, photosHtml, thumbs } from './photos';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { canEdit, render, state } from './store';
+import { isHostTrip } from './own-trip';
+import { canEdit, render, spotById, state, trip, tripById } from './store';
 import type { Coupon, NoteFile, SubwayMap, TripCategory } from './types';
 import { $, actions, chip, empty, esc, externalLink, icon, linkify } from './ui';
 import { offlineBlocked, runWrite } from './write';
@@ -134,7 +135,7 @@ function subwayBody() {
   const head = shown.only
     ? `<p class="ta-mb"><b>${esc(shown.only)}</b>　<button type="button" class="ta-link" data-a="map-all">看全部分類</button></p>`
     : `<div class="ta-chips ta-wrap" role="group" aria-label="地鐵圖分類">${all.map((c) => chip(esc(c), 'map-cat', c, on.has(c))).join('')}</div>
-<p class="ta-sub ta-mb">${canEdit() ? '點分類決定這一趟顯示哪些圖，大家都看得到。' : '點分類只影響你現在看到的。'}</p>`;
+<p class="ta-sub ta-mb">${canEdit() ? `點分類決定這一趟顯示哪些圖${isHostTrip(trip()) ? '，大家都看得到' : ''}。` : '點分類只影響你現在看到的。'}</p>`;
   const maps = resources.maps.filter((m) => on.has(m.category));
   if (!maps.length) return `${head}<p class="ta-sub">${shown.only ? '這個分類還沒有圖。' : '這一趟還沒指定地鐵圖分類。'}</p>`;
   const groups = [...new Set(maps.map((m) => m.category))];
@@ -209,12 +210,13 @@ async function saveMap(map: SubwayMap | null, row: Partial<SubwayMap> & { catego
   const { category } = row;
   // 舊分類沒有圖了：引用它的行程和走法改到新分類。先加新的再存圖，中途失敗重按一次可以接著做
   const old = emptiedCategory(resources.maps, id, category);
-  const links = old ? resources.tripCategories.filter((c) => c.category === old) : [];
+  // 朋友分享來的行程站長不能改，略過
+  const links = old ? resources.tripCategories.filter((c) => c.category === old && isHostTrip(tripById(c.trip_id))) : [];
   for (const { trip_id } of links) {
     if (resources.tripCategories.some((c) => String(c.trip_id) === String(trip_id) && c.category === category)) continue;
     resources.tripCategories.push(await insertRow<TripCategory>('trip_subway_categories', { trip_id, category }));
   }
-  for (const route of old ? state.data.routes.filter((r) => r.subway_map_category === old) : [])
+  for (const route of old ? state.data.routes.filter((r) => r.subway_map_category === old && isHostTrip(tripById(spotById(r.origin_spot_id)?.trip_id))) : [])
     Object.assign(route, await updateRoute(route.id, { subway_map_category: category }));
   const saved = await updateRow<SubwayMap>('travel_subway_maps', id, row);
   resources.maps = resources.maps.map((m) => (String(m.id) === id ? saved : m));

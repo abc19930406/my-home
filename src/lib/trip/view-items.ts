@@ -5,6 +5,7 @@ import { exploreHtml } from './explore';
 import { categoryLabel, filterItems, inScope, myQty, othersOf, RECOMMENDED, rootOf, scopeCountry } from './items';
 import { canAddItem, canWish } from './permissions';
 import { closeSheets, openSheet } from './sheet';
+import { isHostTrip } from './own-trip';
 import { render, state, trip } from './store';
 import type { Item, Shelf } from './types';
 import { $, actions, chip, empty, esc, icon } from './ui';
@@ -20,7 +21,7 @@ export const scopedItems = (shelf: Shelf) => inScope(shelf.items, state.items.sc
 
 export const scopeLabel = () => {
   const { scope } = state.items;
-  if (scope === 'trip') return `${trip()?.name ?? ''}＋一般`;
+  if (scope === 'trip') return isHostTrip(trip()) ? `${trip()?.name ?? ''}＋一般` : `${countryName(countryOf())}一般收藏`;
   if (scope === 'general') return '只看一般收藏';
   return `${countryName(countryOf())}全部`;
 };
@@ -193,9 +194,9 @@ actions.scope = () =>
       const own = String(trip()?.country_id);
       const emoji = (id: unknown) => state.data.countries.find((c) => same(c.id, id))?.emoji || '🌍';
       const rows: [string, string, string, string][] = [
-        ['trip', own, `${trip()?.name ?? ''}＋${countryName(own)}一般收藏`, '換行程時會跟著切換'],
+        ['trip', own, `${isHostTrip(trip()) ? `${trip()?.name ?? ''}＋` : ''}${countryName(own)}一般收藏`, '換行程時會跟著切換'],
         ['all', own, `${countryName(own)}全部收藏`, '包含其他行程專屬的'],
-        ['general', own, '只看一般收藏', '不屬於任何一趟的'],
+        ...(isHostTrip(trip()) ? [['general', own, '只看一般收藏', '不屬於任何一趟的'] as [string, string, string, string]] : []),
         ...state.data.countries
           .filter((c) => !same(c.id, own))
           .map((c): [string, string, string, string] => [`c:${c.id}`, String(c.id), `${c.name}全部收藏`, '只換收藏，行程不會跟著換']),

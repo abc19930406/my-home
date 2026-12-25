@@ -195,7 +195,7 @@ actions['zone-delete'] = (id) => {
   const used = usedIn(id);
   confirmSheet({
     title: `刪除商圈「${zone.name}」？`,
-    message: `景點都會留著，只是不再歸在這一區。${used ? `${used}排了這一區，會一起移出，記下的時間也會消失。` : '沒有任何一天排了這一區。'}刪掉就找不回來了。`,
+    message: `景點都會留著，只是不再歸在這一區。${used ? `${used}排了這一區，會一起移出，記下的時間也會消失。` : '沒有任何一天排了這一區。'}朋友的行程排了這一區也會移出，你看不到有沒有。刪掉就找不回來了。`,
     confirm: '刪除商圈',
     run: () =>
       void runWrite('刪除商圈', async () => {

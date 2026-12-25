@@ -1,21 +1,33 @@
 // 刪除行程：先決定景點的去向，再確認(TRIP_REDESIGN_SPEC 4.11)。
-import { initialSelection } from '../trip-order';
 import { deleteSpots, moveSpots } from './data';
 import { deleteTrip, listWhere, spotIdsOfTrip } from './data-more';
-import { removeNoteFiles } from './data-notes';
+import { clearNoteFiles, removeNoteFiles } from './data-notes';
 import { deleteImpactText, moveChoices } from './more';
 import { notesOf } from './notes';
+import { isHostTrip } from './own-trip';
+import { canOwnTrip } from './permissions';
 import { closeSheets, confirmSheet, openSheet, toast } from './sheet';
-import { daysOf, removeSpots, setTrip, rowsOf, spotsOf, state, tripById, trips } from './store';
+import { daysOf, openFirstTrip, removeSpots, setTrip, rowsOf, spotsOf, state, tripById, trips } from './store';
 import type { TripNote } from './types';
 import { $, actions, esc } from './ui';
 import { offlineBlocked, refresh, runWrite } from './write';
 
 const DELETE = 'delete';
 
-async function remove(tripId: string, choice: string) {
-  const ids = await spotIdsOfTrip(tripId);
-  const target = choice === DELETE ? null : choice;
+// 朋友刪自己的：行程刪掉後他就沒有權限清附件，所以先清附件；留下的景點由資料庫跟著行程一起刪
+async function removeOwn(tripId: string, target: string | null, ids: string[]) {
+  const moved = target && ids.length ? '景點已搬走，' : '';
+  if (target && ids.length) await moveSpots(ids, target);
+  if (!(await clearNoteFiles(tripId))) throw new Error(`${moved}注意事項的附件沒有刪掉，行程還在，請再刪一次`);
+  try {
+    await deleteTrip(tripId);
+  } catch (err: any) {
+    throw new Error(`${moved}注意事項的附件已經刪掉，但行程還在（${err.message}）`);
+  }
+  if (!target) removeSpots(ids);
+}
+
+async function removeHost(tripId: string, target: string | null, ids: string[]) {
   const files = (await listWhere<TripNote>('trip_notes', 'trip_id', tripId)).flatMap((n) => n.files.map((f) => f.path));
   if (target && ids.length) await moveSpots(ids, target);
   try {
@@ -35,17 +47,24 @@ async function remove(tripId: string, choice: string) {
       throw new Error('行程已刪除，但景點沒有刪完，剩下的在「沒有歸屬的景點」');
     }
   }
+}
+
+async function remove(tripId: string, choice: string) {
+  const ids = await spotIdsOfTrip(tripId);
+  const target = choice === DELETE ? null : choice;
+  await (isHostTrip(tripById(tripId)) ? removeHost : removeOwn)(tripId, target, ids);
   state.data.trips = state.data.trips.filter((t) => String(t.id) !== tripId);
-  setTrip(target ?? initialSelection(trips(), state.data.countries).tripId);
+  if (target) setTrip(target);
+  else openFirstTrip();
   await refresh();
 }
 
 actions['trip-delete'] = (tripId) => {
   const t = tripById(tripId);
-  if (!t || !state.identity.isAdmin || offlineBlocked()) return;
+  if (!t || !canOwnTrip(state.identity, t) || offlineBlocked()) return;
   const choices = moveChoices(trips(), tripId);
-  if (!choices.length) return toast('只剩這一趟行程，不能刪除');
-  let choice = String(choices[0].id);
+  if (!choices.length && isHostTrip(t)) return toast('只剩這一趟行程，不能刪除');
+  let choice = choices.length ? String(choices[0].id) : DELETE;
   const count = spotsOf(tripId).length;
   openSheet({
     view: () => ({
@@ -69,10 +88,11 @@ actions['trip-delete'] = (tripId) => {
             items: state.data.shelf?.items.filter((i) => String(i.trip_id) === tripId).length ?? 0,
             notes: notesOf(tripId).length,
             target,
+            own: !isHostTrip(t),
           }),
           confirm: '刪除行程',
           run: () =>
-            void runWrite('刪除行程', () => remove(tripId, count ? choice : String(choices[0].id))).then((ok) => {
+            void runWrite('刪除行程', () => remove(tripId, count || !choices.length ? choice : String(choices[0].id))).then((ok) => {
               // 失敗時景點可能已經搬走了，面板上的數字會過時，一律收起來
               closeSheets();
               if (ok) toast('刪除了一趟行程');

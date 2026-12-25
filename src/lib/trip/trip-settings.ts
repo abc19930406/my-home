@@ -1,8 +1,10 @@
-// 行程設定、協作者(只有站長能改，資料庫端由 trips／trip_collaborators 的 RLS 把關)。
+// 行程設定(行程主人)、協作者(只有站長的行程)。資料庫端由 trips／trip_collaborators 的 RLS 把關。
 import { nextSortOrder } from '../trip-order';
 import { updateTrip, saveSchedule } from './data';
 import { deleteCollaborator, insertCollaborator, listCollaborators, updateCollaborator } from './data-more';
 import { validEmail } from './more';
+import { isHostTrip, whoSees } from './own-trip';
+import { canOwnTrip } from './permissions';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
 import { render, setStartDate, startDateOf, state, tripById } from './store';
 import type { Collaborator } from './types';
@@ -17,7 +19,8 @@ const field = (label: string, control: string, hint = '') =>
 actions['trip-settings'] = () => {
   const tripId = state.tripId;
   const t = tripById(tripId);
-  if (!t || !tripId || !state.identity.isAdmin || offlineBlocked()) return;
+  if (!t || !tripId || !canOwnTrip(state.identity, t) || offlineBlocked()) return;
+  const host = isHostTrip(t);
   const before = startDateOf(tripId);
   let dirty = false;
   openSheet({
@@ -26,17 +29,23 @@ actions['trip-settings'] = () => {
       title: '行程設定',
       body: `<div class="ta-two ta-emoji">${field('圖示', `<input id="ta-t-emoji" value="${esc(t.emoji || '🧳')}" maxlength="8">`)}${field('名稱（必填）', `<input id="ta-t-name" value="${esc(t.name)}" autocomplete="off">`)}</div>
 ${field('描述', `<textarea id="ta-t-desc" rows="2">${esc(t.description ?? '')}</textarea>`)}
-${field('出發日', `<input type="date" id="ta-t-start" value="${esc(before)}">`, '只有你和這趟的協作者看得到')}
+${field('出發日', `<input type="date" id="ta-t-start" value="${esc(before)}">`, whoSees(t, '只有你和這趟的協作者看得到'))}
 ${field('國家', `<select id="ta-t-country">${state.data.countries.map((c) => `<option value="${esc(c.id)}"${String(c.id) === String(t.country_id) ? ' selected' : ''}>${esc(c.emoji || '')} ${esc(c.name)}</option>`).join('')}</select>`)}
+${host ? '' : `<button type="button" class="ta-sw ta-mb" role="switch" id="ta-t-share" aria-checked="${!!t.share_with_host}"><span>讓站長也看得到<br><small>他只能看，不能改；住宿、日期和注意事項仍看不到</small></span><i></i></button>`}
 ${menu([
-  ['collaborators', 'users', '一起規劃的人', '誰可以改這一趟', tripId],
+  host && ['collaborators', 'users', '一起規劃的人', '誰可以改這一趟', tripId],
   ['trip-delete', 'trash', '刪除行程', '會先問景點要搬到哪裡', tripId],
 ])}`,
       footer: '<button type="button" class="ta-main" data-role="save">儲存</button>',
     }),
     mount: (el) => {
       const value = (name: string) => $<HTMLInputElement>(`#ta-t-${name}`, el)!.value.trim();
+      const share = $('#ta-t-share', el);
       el.addEventListener('input', () => (dirty = true));
+      share?.addEventListener('click', () => {
+        share.setAttribute('aria-checked', String(share.getAttribute('aria-checked') !== 'true'));
+        dirty = true;
+      });
       $('[data-role="save"]', el)!.addEventListener('click', async (e) => {
         const name = value('name');
         if (!name) {
@@ -54,7 +63,8 @@ ${menu([
           description: value('desc') || null,
           country_id: countryId,
           // 換國家時排到新國家的最後
-          ...(moved ? { sort_order: nextSortOrder(state.data.trips, countryId) } : {}),
+          ...(moved ? { sort_order: nextSortOrder(state.data.trips, countryId, t.owner_email || null) } : {}),
+          ...(share ? { share_with_host: share.getAttribute('aria-checked') === 'true' } : {}),
         };
         const ok = await runWrite('儲存行程設定', async () => {
           Object.assign(tripById(tripId)!, await updateTrip(tripId, changes));
@@ -123,7 +133,7 @@ async function addPerson(el: HTMLElement) {
 }
 
 actions.collaborators = (tripId) => {
-  if (!state.identity.isAdmin || offlineBlocked()) return;
+  if (!state.identity.isAdmin || !isHostTrip(tripById(tripId)) || offlineBlocked()) return;
   const current: People = { tripId, list: null, failed: false, email: '', perms: { can_edit_itinerary: false, can_edit_wishlist: false } };
   people = current;
   openSheet({

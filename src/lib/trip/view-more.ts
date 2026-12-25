@@ -2,6 +2,8 @@
 import { notesOf } from './notes';
 import { orphanSpots } from './manage';
 import { routesByPair, updatedText } from './more';
+import { isHostTrip } from './own-trip';
+import { canOwnTrip } from './permissions';
 import { canEdit, spotsOf, state, trip } from './store';
 import { esc, menu } from './ui';
 import type { Frame } from './view-spots';
@@ -28,7 +30,7 @@ export function renderMore(frame: Frame) {
           ['transit', 'route', '交通方式', saved ? `存了 ${saved} 種走法` : '查兩個景點之間怎麼走'],
           (admin || !!resources?.coupons.length) && ['coupons', 'ticket', '優惠券', resources ? count(resources.coupons.length) : '讀取失敗'],
           (admin || !!resources?.maps.length) && ['subway', 'map-2', '地鐵圖', resources ? count(resources.maps.length) : '讀取失敗'],
-          admin && ['trip-settings', 'settings', '行程設定', '名稱、出發日、協作者'],
+          canOwnTrip(identity, t) && ['trip-settings', 'settings', '行程設定', isHostTrip(t) ? '名稱、出發日、協作者' : '名稱、出發日、要不要給站長看'],
         ])
       : '',
     admin
@@ -39,7 +41,7 @@ export function renderMore(frame: Frame) {
           ['types', 'category', '景點類型', '類型、子類型、連鎖店'],
           ['categories', 'tags', '收藏分類', '分類、探索日本是否公開'],
           ['import-page', 'upload', '匯入 Google 地圖收藏', '到匯入頁面'],
-          !!t && ['ai', 'sparkles', 'AI 助手', '問行程、請它幫忙加景點'],
+          !!t && isHostTrip(t) && ['ai', 'sparkles', 'AI 助手', '問行程、請它幫忙加景點'],
           orphans > 0 && ['orphans', 'map-pin-off', '沒有歸屬的景點', `${orphans} 個`],
         ])
       : '',

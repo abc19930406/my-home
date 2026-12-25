@@ -33,6 +33,13 @@ async function remove(bucket: string, paths: string[]): Promise<boolean> {
 export const uploadNoteFile = (tripId: string, file: File) => upload(BUCKET, `${tripId}/`, file);
 export const removeNoteFiles = (paths: string[]) => remove(BUCKET, paths);
 
+// 整趟的附件一起清。先列出來再刪，前一次刪到一半也能接著做完
+export async function clearNoteFiles(tripId: string): Promise<boolean> {
+  const { data, error } = await client().storage.from(BUCKET).list(tripId, { limit: 1000 });
+  if (error) console.warn('附件清單讀取失敗：', error.message);
+  return !error && removeNoteFiles((data ?? []).map((f: { name: string }) => `${tripId}/${f.name}`));
+}
+
 export const uploadSubwayFile = (file: File) => upload(SUBWAY_BUCKET, '', file);
 export const removeSubwayFiles = (paths: string[]) => remove(SUBWAY_BUCKET, paths);
 export const subwayFileUrl = (path: string): string => client().storage.from(SUBWAY_BUCKET).getPublicUrl(path).data.publicUrl;

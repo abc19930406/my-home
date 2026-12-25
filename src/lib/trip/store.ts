@@ -1,8 +1,8 @@
 // /trip 的畫面狀態、查詢、網址同步與離線快取。
-import { initialSelection, sortTrips } from '../trip-order';
+import { sortTrips } from '../trip-order';
 import { areaOf } from './area';
 import { myMarks, myMustIds, statusFor, tracksOwn as tracksOwnFor } from './marks';
-import { isHostTrip } from './own-trip';
+import { isHostTrip, tripToOpen, withoutTrips } from './own-trip';
 import { canEditTrip, GUEST, keepsOwnVisits, type Identity } from './permissions';
 import { todayDayNumber } from './plan';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
@@ -12,8 +12,8 @@ import type { LatLng } from './geo';
 
 export type Tab = 'plan' | 'spots' | 'items' | 'more';
 const TABS: Tab[] = ['plan', 'spots', 'items', 'more'];
-const CACHE_KEY = 'trip-cache-v2';
-const OLD_CACHE_KEYS = ['trip-cache-v1'];
+const CACHE_KEY = 'trip-cache-v3';
+const OLD_CACHE_KEYS = ['trip-cache-v1', 'trip-cache-v2'];
 const HUES = ['#3E6B8A', '#B5642B', '#87507B', '#4C7A5E', '#6F6459'];
 
 export const emptyData = (): Data => ({ countries: [], trips: [], types: [], subtypes: [], spots: [], days: [], daySpots: [], zones: [], routes: [], schedules: {}, shelf: null, resources: null, notes: null, marks: null });
@@ -68,6 +68,10 @@ const same = (a: unknown, b: unknown) => String(a) === String(b);
 export const trips = () => sortTrips(state.data.trips, state.data.countries);
 // 站長自己的行程，不含朋友分享來的
 export const hostTrips = () => trips().filter(isHostTrip);
+// 有自己的行程可看的人：朋友名單上的，或移出名單前開過的。站長與其他人的畫面不分「我的／站長的」
+export const ownsTrips = () => !state.identity.isAdmin && (state.identity.allowed || state.data.trips.some((t) => !isHostTrip(t)));
+// 朋友分享來的行程顯示的名字
+export const ownerName = (t: Trip): string => state.data.shelf?.friends[t.owner_email ?? ''] || (t.owner_email ?? '').split('@')[0];
 export const trip = (): Trip | null => state.data.trips.find((t) => same(t.id, state.tripId)) ?? null;
 export const tripById = (id: unknown) => state.data.trips.find((t) => same(t.id, id)) ?? null;
 export const spotById = (id: unknown): Spot | null => state.data.spots.find((s) => same(s.id, id)) ?? null;
@@ -87,6 +91,11 @@ export const zoneById = (id: unknown): Zone | null => state.data.zones.find((z) 
 export const zonesOfCountry = (countryId: unknown): Zone[] => (countryId ? state.data.zones.filter((z) => same(z.country_id, countryId)) : []);
 // 每次都由座標重算，畫一次畫面只要呼叫一次
 export const zonesHere = (tripId: unknown = state.tripId): ZoneBook => zoneBook(spotsOf(tripId), zonesOfCountry(tripById(tripId)?.country_id), isLodging);
+// 這趟可以排的商圈：有存景點的在前。朋友剛開的行程還是空的，所以連同這個國家其他的區一起列
+export function zonesToPick(book: ZoneBook = zonesHere()): Zone[] {
+  const t = trip();
+  return !t || isHostTrip(t) ? book.zones : [...book.zones, ...zonesOfCountry(t.country_id).filter((z) => !book.zones.includes(z))];
+}
 export const zoneDays = (zoneId: unknown, tripId: unknown = state.tripId): number[] =>
   daysOf(tripId).filter((d) => rowsOf(d.id).some((x) => same(x.zone_id, zoneId))).map((d) => d.day_number);
 
@@ -244,6 +253,45 @@ export function setTrip(id: string | null) {
   state.zoneId = null;
   state.draft = null;
   state.items = freshItems(); // 收藏跟著行程換
+  put('sessionStorage', GUEST_TRIP, null);
+  if (id && ownsTrips()) put('localStorage', lastTripKey(), id);
+}
+
+// ---- 先開哪一趟(FRIEND_TRIP_SPEC 2.2) ----
+
+const GUEST_TRIP = 'trip-guest'; // 沒登入時自動打開的那一趟：登入後不算是他指定的
+const lastTripKey = () => `trip-last:${state.identity.userId ?? storedUserId()}`; // 只記編號，登出不清
+
+type StoreName = 'localStorage' | 'sessionStorage'; // 禁用時連讀取 window.localStorage 都會出錯，要包在 try 裡
+function put(store: StoreName, key: string, value: string | null) {
+  try {
+    if (value) window[store].setItem(key, value);
+    else window[store].removeItem(key);
+  } catch {
+    // 瀏覽器禁用儲存時略過
+  }
+}
+function take(store: StoreName, key: string): string | null {
+  try {
+    return window[store].getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+// 沒網路又過期時，supabase 會回報沒登入；登入資料還在這台裝置上就不算登出
+function storedUserId(): string | null {
+  try {
+    const key = Object.keys(localStorage).find((k) => /^sb-.+-auth-token$/.test(k));
+    return (key && JSON.parse(localStorage.getItem(key) || 'null')?.user?.id) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function openFirstTrip() {
+  setTrip(tripToOpen(ownsTrips(), trips(), state.data.countries, take('localStorage', lastTripKey())));
+  if (!state.identity.userId) put('sessionStorage', GUEST_TRIP, state.tripId);
 }
 
 // ---- 網址：/trip?trip=<id>&tab=&day=&zone=&spot= ----
@@ -269,8 +317,14 @@ export function writeUrl() {
 
 // 參數無效時退回預設，不顯示錯誤
 export function applyUrl(url: ReturnType<typeof readUrl>) {
-  const tripId = tripById(url.tripId)?.id ?? initialSelection(trips(), state.data.countries).tripId;
-  setTrip(tripId ? String(tripId) : null); // 會先把 day 設成今天(不在旅行期間是總覽)
+  const asked = tripById(url.tripId);
+  // 登入前自動打開的那一趟不算指定，除非正在看某個景點或商圈
+  const auto = !!asked && take('sessionStorage', GUEST_TRIP) === String(asked.id);
+  if (asked && !(auto && ownsTrips() && !url.spotId && !url.zoneId)) setTrip(String(asked.id)); // 會先把 day 設成今天(不在旅行期間是總覽)
+  else openFirstTrip();
+  if (auto && !state.identity.userId) put('sessionStorage', GUEST_TRIP, state.tripId); // 訪客重新整理，仍是自動打開的
+  const { tripId } = state;
+  if (asked && !same(asked.id, tripId)) url = { ...url, day: null }; // 那是別趟的第幾天
   // 沒指定分頁(規格 3.2)：有天數或可以編輯就開行程，其他人開景點
   state.tab = url.tab ?? (daysOf(tripId).length || canEdit() ? 'plan' : 'spots');
   if (url.day != null) state.day = daysOf(tripId).some((d) => d.day_number === url.day) ? url.day : 0;
@@ -286,26 +340,31 @@ export function applyUrl(url: ReturnType<typeof readUrl>) {
 export function saveCache() {
   try {
     for (const key of OLD_CACHE_KEYS) localStorage.removeItem(key);
-    const spots = state.data.spots.filter((s) => s.is_private !== true);
+    // 站長看到的分享行程不存；朋友自己的可以存，旅行時沒網路才看得到
+    const data = withoutTrips(state.data, (t) => state.identity.isAdmin && !isHostTrip(t));
+    const spots = data.spots.filter((s) => s.is_private !== true);
     // 不存出發日；走法的說明可能提到住宿，兩端都是公開景點的才存
     const open = new Set(spots.map((s) => String(s.id)));
-    const routes = state.data.routes.filter((r) => open.has(String(r.origin_spot_id)) && open.has(String(r.destination_spot_id)));
+    const routes = data.routes.filter((r) => open.has(String(r.origin_spot_id)) && open.has(String(r.destination_spot_id)));
     // 收藏只留自己的想買紀錄，朋友的名字與想買不存
-    const shelf = state.data.shelf && {
-      ...state.data.shelf,
-      wishes: state.data.shelf.wishes.filter((w) => w.user_id === state.identity.userId),
+    const shelf = data.shelf && {
+      ...data.shelf,
+      wishes: data.shelf.wishes.filter((w) => w.user_id === state.identity.userId),
       friends: {},
     };
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.data, spots, routes, schedules: {}, shelf, notes: state.data.notes?.filter((n) => !n.is_private) ?? null, marks: null }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...data, spots, routes, schedules: {}, shelf, notes: data.notes?.filter((n) => !n.is_private) ?? null, marks: null, cachedFor: state.identity.userId }));
   } catch {
     // 容量不足或瀏覽器禁用儲存時略過
   }
 }
 
-export function readCache(): Data | null {
+// 朋友自己的行程只給同一個帳號看：換了帳號或已經登出就拿掉
+export function readCache(userId: string | null): Data | null {
   try {
-    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-    return cached?.trips && cached?.spots ? { ...emptyData(), ...cached } : null;
+    const { cachedFor, ...cached } = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null') ?? {};
+    if (!cached.trips || !cached.spots) return null;
+    const data: Data = { ...emptyData(), ...cached };
+    return cachedFor && cachedFor === (userId ?? storedUserId()) ? data : withoutTrips(data, (t) => !isHostTrip(t));
   } catch {
     return null;
   }

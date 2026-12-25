@@ -5,7 +5,7 @@ import { insertSpot, updateSpots, type SpotInput } from './data';
 import type { LatLng } from './geo';
 import { loadGoogle, mapsKey, panTo } from './map';
 import { mountPhotos, photosHtml } from './photos';
-import { sameOwner } from './own-trip';
+import { isHostTrip, sameOwner } from './own-trip';
 import { canEditTrip } from './permissions';
 import { closeSheets, openSheet, popSheet, sheetOpen, toast } from './sheet';
 import { moveWithUndo } from './spot-move';
@@ -124,6 +124,7 @@ export function openSpotForm(options: { id?: string; prefill?: Partial<SpotDraft
   const editableTrips = () => trips().filter((t) => sameOwner(t, trip()) && canEditTrip(state.identity, t));
   const moreOpen = !!(spot?.open_hours || spot?.price || images.length);
   const fromTrip = String(spot?.trip_id ?? state.tripId);
+  const host = isHostTrip(tripById(fromTrip)); // 朋友自己的行程不能上傳照片，存著的照原樣留下
   // 新增時一定顯示；編輯時有別趟可搬才顯示
   const tripSelect =
     options.id && editableTrips().length < 2
@@ -138,12 +139,12 @@ export function openSpotForm(options: { id?: string; prefill?: Partial<SpotDraft
 <label class="ta-fld"><span>子類型</span><select id="ta-f-sub">${subOptions(draft.typeId, draft.subId)}</select></label></div>
 <label class="ta-fld"><span>地址（必填）</span><input id="ta-f-address" value="${esc(draft.address)}" autocomplete="off"></label>
 <label class="ta-fld"><span>備註</span><textarea id="ta-f-note" placeholder="必點、訂位方式、注意事項">${esc(spot?.note ?? '')}</textarea></label>
-<button type="button" class="ta-sw ta-mb" role="switch" id="ta-f-private" aria-checked="${draft.isPrivate}"><span>只給我和協作者看<br><small>住宿會自動打開</small></span><i></i></button>
+<button type="button" class="ta-sw ta-mb" role="switch" id="ta-f-private" aria-checked="${draft.isPrivate}"><span>${host ? '只給我和協作者看' : '只給我自己看'}<br><small>住宿會自動打開${host ? '' : '，分享給站長時也看不到'}</small></span><i></i></button>
 <details${moreOpen ? ' open' : ''}><summary class="ta-link">更多欄位</summary>
 ${tripSelect}
 <label class="ta-fld"><span>開放時間</span><input id="ta-f-hours" value="${esc(spot?.open_hours ?? '')}"></label>
 <label class="ta-fld"><span>價格</span><input id="ta-f-price" value="${esc(spot?.price ?? '')}"></label>
-${photosHtml('照片')}</details>`;
+${host ? photosHtml('照片') : ''}</details>`;
 
   openSheet({
     view: () => ({
@@ -172,7 +173,7 @@ ${photosHtml('照片')}</details>`;
         input.focus();
       };
 
-      mountPhotos(el, images, save, () => (dirty = true));
+      if (host) mountPhotos(el, images, save, () => (dirty = true));
 
       el.addEventListener('input', (e) => {
         if ((e.target as Element).id !== 'ta-f-link') dirty = true;

@@ -1,6 +1,7 @@
 // 點地圖上的地標：查名稱和地址，按一下就加進目前這趟。
 import { insertSpot } from './data';
 import { searchUrl } from './maps-url';
+import { whoSees } from './own-trip';
 import { closeSheets, openSheet, popSheet, refreshSheets, toast } from './sheet';
 import { canEdit, render, spotsOf, state, tripById, upsertSpots } from './store';
 import { draftFromPlace, duplicateNotice, fetchPlace, type SpotDraft } from './spot-form';
@@ -11,7 +12,7 @@ function kindText(draft: Partial<SpotDraft>) {
   const type = state.data.types.find((t) => String(t.id) === draft.typeId);
   if (!type) return '類型：未分類';
   const sub = state.data.subtypes.find((s) => String(s.id) === draft.subId);
-  return `類型：${type.emoji || ''} ${type.name}${sub ? `・${sub.name}` : ''}${draft.isPrivate ? '（只給你和協作者看）' : ''}`;
+  return `類型：${type.emoji || ''} ${type.name}${sub ? `・${sub.name}` : ''}${draft.isPrivate ? `（${whoSees(tripById(state.tripId), '只給你和協作者看')}）` : ''}`;
 }
 
 export async function openPlaceCard(placeId: string) {

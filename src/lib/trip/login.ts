@@ -27,7 +27,7 @@ function roleText(role: Role) {
     return `可以改${names}的天數和景點，也能標自己的必去。`;
   }
   if (role === 'shopper') return '可以新增收藏，只能改自己加的；也能標自己的必去。';
-  if (role === 'friend') return '可以標自己的必去和想買，站長看得到，其他朋友看不到。';
+  if (role === 'friend') return '可以標自己的必去和想買，站長看得到，其他朋友看不到。也能開自己的行程，網站上只有你看得到。';
   return '這個帳號沒有被邀請，可以繼續瀏覽。';
 }
 

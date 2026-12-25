@@ -4,8 +4,9 @@ import { removeNoteFiles, signNoteFiles, SIGNED_SECONDS, uploadNoteFile } from '
 import { act } from './manage';
 import { reorder } from './more';
 import { fileField, fileRow, filesHtml, isImage, thumbs } from './photos';
+import { isHostTrip, ONLY_ME, whoSees } from './own-trip';
 import { confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { canEdit, render, state } from './store';
+import { canEdit, render, state, tripById } from './store';
 import type { NoteFile, TripNote } from './types';
 import { $, actions, empty, esc, icon, linkify } from './ui';
 import { offlineBlocked, runWrite } from './write';
@@ -68,7 +69,7 @@ function card(n: TripNote, i: number, list: TripNote[], edit: boolean) {
       }${act('note-edit', n.id, 'pencil', `修改 ${n.title}`)}${act('note-delete', n.id, 'trash', `刪除 ${n.title}`)}</span>`
     : '';
   return `<article class="ta-notecard"><header><h3>${esc(n.title)}</h3>${buttons}</header>
-${n.is_private ? `<p class="ta-sub ta-lock">${icon('lock')}只有你和協作者看得到</p>` : ''}${n.body ? `<p class="ta-note">${linkify(n.body)}</p>` : ''}${attachments(n.files)}</article>`;
+${n.is_private ? `<p class="ta-sub ta-lock">${icon('lock')}${whoSees(tripById(n.trip_id), '只有你和協作者看得到')}</p>` : ''}${n.body ? `<p class="ta-note">${linkify(n.body)}</p>` : ''}${attachments(n.files)}</article>`;
 }
 
 actions['trip-note'] = () => {
@@ -106,6 +107,7 @@ actions['trip-note'] = () => {
 function openNoteForm(note: TripNote | null) {
   const tripId = String(note?.trip_id ?? state.tripId ?? '');
   if (!tripId || !canEdit() || offlineBlocked()) return;
+  const host = isHostTrip(tripById(tripId)); // 朋友自己的一律不公開，資料庫也只收不公開的
   let dirty = false;
   const files = fileField(note?.files ?? [], (file) => uploadNoteFile(tripId, file), urlOf, () => (dirty = true));
   openSheet({
@@ -121,15 +123,15 @@ function openNoteForm(note: TripNote | null) {
       body: `<label class="ta-fld"><span>標題（必填）</span><input id="ta-n-title" value="${esc(note?.title ?? '')}" autocomplete="off" placeholder="例如 保險、機票、集合時間"></label>
 <label class="ta-fld"><span>內容</span><textarea id="ta-n-body" rows="5">${esc(note?.body ?? '')}</textarea></label>
 ${filesHtml}
-<button type="button" class="ta-sw" role="switch" id="ta-n-private" aria-checked="${note?.is_private ?? true}"><span>只給我和協作者看<br><small>關掉的話，所有人都看得到這一則和附件</small></span><i></i></button>`,
+${host ? `<button type="button" class="ta-sw" role="switch" id="ta-n-private" aria-checked="${note?.is_private ?? true}"><span>只給我和協作者看<br><small>關掉的話，所有人都看得到這一則和附件</small></span><i></i></button>` : `<p class="ta-sub ta-lock">${icon('lock')}${ONLY_ME}，附件也是</p>`}`,
       footer: '<button type="button" class="ta-main" data-role="save">儲存</button>',
     }),
     mount: (el) => {
       const title = $<HTMLInputElement>('#ta-n-title', el)!;
-      const privacy = $('#ta-n-private', el)!;
+      const privacy = $('#ta-n-private', el);
       files.mount(el);
       el.addEventListener('input', () => (dirty = true));
-      privacy.addEventListener('click', () => {
+      privacy?.addEventListener('click', () => {
         privacy.setAttribute('aria-checked', String(privacy.getAttribute('aria-checked') !== 'true'));
         dirty = true;
       });
@@ -142,7 +144,7 @@ ${filesHtml}
         const fields = {
           title: title.value.trim(),
           body: $<HTMLTextAreaElement>('#ta-n-body', el)!.value.trim() || null,
-          is_private: privacy.getAttribute('aria-checked') === 'true',
+          is_private: !privacy || privacy.getAttribute('aria-checked') === 'true',
         };
         let gone: string[] = [];
         const ok = await runWrite('儲存注意事項', async () => {

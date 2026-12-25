@@ -6,11 +6,13 @@ import { canPick, pickFloat, pickMarkers } from './map-pick';
 import { isMust, seenButton } from './mark-actions';
 import { showPlan, type Circle, type PlanLine, type PlanMark } from './map';
 import { notesOf } from './notes';
+import { isHostTrip } from './own-trip';
+import { canOwnTrip } from './permissions';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
 import { filterSpots, NO_FILTERS } from './spot-filter';
 import {
-  areaOfSpot, canEdit, daysOf, emojiOf, kindName, render, routesBetween, rowsOf, spotInfo, spotsOf,
-  startDateOf, state, statusOf, stopCount, stopDone, stopOf, todayOf, zonesHere, type Stop,
+  areaOfSpot, canEdit, daysOf, emojiOf, kindName, ownerName, render, routesBetween, rowsOf, spotInfo, spotsOf,
+  startDateOf, state, statusOf, stopCount, stopDone, stopOf, todayOf, trip, zonesHere, zonesToPick, type Stop,
 } from './store';
 import './start-date';
 import './stop-actions';
@@ -72,6 +74,18 @@ function tripNote() {
   return `<button type="button" class="ta-notebar" data-a="trip-note"><b>注意事項</b>　${esc(titles.join('、'))}</button>`;
 }
 
+// 朋友的行程最上面說明這份是誰的
+function tripTop() {
+  const t = trip();
+  if (!t || isHostTrip(t)) return '';
+  const text = state.identity.isAdmin
+    ? `<b>這是${esc(ownerName(t))}的行程</b><br>他讓你看，你不能改。`
+    : canEdit()
+      ? '這份是你的，可以隨意改，不會影響站長。住宿要自己加。'
+      : '這份是你的，但你目前不在朋友名單上，只能看不能改。';
+  return `<p class="ta-hint">${text}</p>`;
+}
+
 function noDays() {
   const count = spotsOf(state.tripId).length;
   const body = canEdit()
@@ -83,7 +97,8 @@ function noDays() {
 <button type="button" class="ta-link" data-a="tab" data-v="spots">先看看景點</button>`
       )
     : empty('calendar-plus', '行程還在規劃', '可以先看收集好的景點。', '<button type="button" class="ta-main" data-a="tab" data-v="spots">看景點</button>');
-  return tripNote() ? `<div class="ta-pad">${tripNote()}</div>${body}` : body;
+  const top = tripTop() + tripNote();
+  return top ? `<div class="ta-pad">${top}</div>${body}` : body;
 }
 
 // ---- 總覽 ----
@@ -102,11 +117,11 @@ function overview(days: TripDay[]) {
     ? `${fullDate(dateOfDay(start, days[0].day_number))} 出發，${fullDate(dateOfDay(start, days[days.length - 1].day_number))} 回來`
     : `共 ${zones.size ? `${zones.size} 個商圈、` : ''}${spots.size} 個景點`;
   const left = canEdit() ? filterSpots(spotsOf(state.tripId), { ...NO_FILTERS, scheduled: 'out' }, spotInfo()).length : 0;
-  // 出發日只有站長能寫
-  const dateButton = state.identity.isAdmin
+  // 出發日只有行程主人能寫
+  const dateButton = canOwnTrip(state.identity, trip())
     ? `<button type="button" class="ta-ghost ta-nowrap" data-a="start-date">${icon('calendar')}${start ? '改出發日' : '加上出發日'}</button>`
     : '';
-  return `<div class="ta-pad">${mapClosed()}${tripNote()}<div class="ta-dayhd"><div><h2>${days.length} 天的安排</h2><p>${summary}</p></div>${dateButton}</div>
+  return `<div class="ta-pad">${mapClosed()}${tripTop()}${tripNote()}<div class="ta-dayhd"><div><h2>${days.length} 天的安排</h2><p>${summary}</p></div>${dateButton}</div>
 <div>${rows.join('')}</div>
 ${left ? `<section class="ta-sec"><h3>還有 ${left} 個想去的沒排進來</h3><p>在景點頁會用「還沒排」篩好給你看。</p><button type="button" class="ta-ghost ta-w" data-a="unscheduled">${icon('map-pin')}看還沒排的景點</button></section>` : ''}</div>`;
 }
@@ -181,7 +196,7 @@ function dayView(day: TripDay) {
   const stops = rowsOf(day.id);
   const edit = canEdit();
   const book = zonesHere();
-  const zoned = book.zones.length > 0;
+  const zoned = zonesToPick(book).length > 0;
   const date = fullDate(dateOfDay(startDateOf(state.tripId), day.day_number));
   const sub = [day.title && `第 ${day.day_number} 天`, date, stopCount(stops)].filter(Boolean).join('・');
   const route = stops.length > 1 ? `<button type="button" class="ta-ghost ta-nowrap" data-a="day-route" data-v="${esc(day.id)}">${icon('route')}路線</button>` : '';

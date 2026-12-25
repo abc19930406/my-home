@@ -31,11 +31,12 @@ export interface DeleteImpact {
   items: number;
   notes: number;
   target: string | null; // 景點搬到哪一趟；null = 一起刪除
+  own?: boolean; // 朋友自己的行程，沒有協作者
 }
 
-export function deleteImpactText({ days, stops, spots, items, notes, target }: DeleteImpact): string {
+export function deleteImpactText({ days, stops, spots, items, notes, target, own }: DeleteImpact): string {
   return [
-    `這趟的 ${days} 天、${stops} 站安排、出發日、協作者與地鐵圖分類設定會一起刪掉，找不回來。`,
+    `這趟的 ${days} 天、${stops} 站安排、出發日${own ? '' : '、協作者'}與地鐵圖分類設定會一起刪掉，找不回來。`,
     notes ? `${notes} 則注意事項和附件會永久刪除。` : '',
     items ? `${items} 樣收藏退回一般收藏。` : '',
     !spots ? '' : target ? `${spots} 個景點搬到「${target}」。` : `${spots} 個景點會永久刪除。`,

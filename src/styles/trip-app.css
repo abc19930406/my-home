@@ -53,6 +53,7 @@
 .ta-tripbtn { display: flex; align-items: center; gap: 8px; height: 44px; min-width: 0; padding: 0 8px; border-radius: 10px; font: 700 18px/1.2 var(--serif) !important; }
 .ta-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ta-tripbtn .ti { font-size: 18px; opacity: .8; }
+.ta-tripbtn .ta-own { flex: none; font: 600 13px/1 var(--sans); background: rgba(255, 255, 255, .16); border-radius: 6px; padding: 5px 7px; }
 .ta-sp { flex: 1; }
 .ta-ava { width: 30px; height: 30px; border-radius: 50%; background: #d9b98c; color: var(--wood); display: grid; place-items: center; font-size: 14px; font-weight: 600; }
 .ta-login { height: 40px; padding: 0 14px !important; border-radius: 20px; border: 1px solid #8e7458 !important; font-size: 14px !important; margin-right: 6px; white-space: nowrap; flex: none; }
@@ -113,6 +114,7 @@
 .ta-toolrow .ti { font-size: 18px; }
 .ta-grp { position: sticky; top: 0; z-index: 2; background: var(--oak-soft); padding: 7px 16px !important; font: 700 15px/1.5 var(--serif); display: flex; justify-content: space-between; gap: 8px; }
 .ta-grp span { font: 14px/1.6 var(--sans); color: var(--mute); }
+.ta-grp.ta-mineh { background: var(--ok-soft); }
 .ta-spot { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); min-height: 70px; }
 .ta-spot.ta-sel { background: var(--red-soft); }
 .ta-spot.ta-cur { background: #fff6df; }
