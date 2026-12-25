@@ -38,19 +38,19 @@ test('誰可以標必去', () => {
   assert.deepEqual(can(t1), ['admin', 'editor', 'helper', 'shopper', 'friend']);
   assert.deepEqual(can(t2), ['admin', 'friend']);
   // 不公開的景點只有能編輯那一趟的人能標
-  const lodging = { trip_id: 't1', is_private: true };
+  const lodging = { is_private: true };
   assert.deepEqual(Object.keys(who).filter((k) => canMark(who[k], lodging, t1)), ['admin', 'editor']);
 });
 
 test('去過記在哪裡：可編輯的人共用，能標的人各記各的，其他人看共用的', () => {
   const t1 = { id: 't1', country_id: 'jp' };
   const t2 = { id: 't2', country_id: 'kr' };
-  const own = (trip, mine = null) => Object.keys(who).filter((k) => tracksOwn(who[k], { trip_id: trip.id }, trip, mine));
+  const own = (trip, mine = null) => Object.keys(who).filter((k) => tracksOwn(who[k], trip, mine));
   assert.deepEqual(own(t1), ['helper', 'shopper', 'friend']);
   // 沒被授權的行程不能標，和訪客一樣看共用的
   assert.deepEqual(own(t2), ['friend']);
   // 權限被收回後，自己標過的仍看得到
-  assert.equal(tracksOwn(who.stranger, { trip_id: 't1' }, t1, mark('u', 's1', { visited_at: 'x' })), true);
+  assert.equal(tracksOwn(who.stranger, t1, mark('u', 's1', { visited_at: 'x' })), true);
 });
 
 test('看到的去過：朋友不受站長影響，沒讀到標記時當成想去', () => {

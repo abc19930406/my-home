@@ -2,6 +2,7 @@
 import { initialSelection, sortTrips } from '../trip-order';
 import { areaOf } from './area';
 import { myMarks, myMustIds, statusFor, tracksOwn as tracksOwnFor } from './marks';
+import { isHostTrip } from './own-trip';
 import { canEditTrip, GUEST, keepsOwnVisits, type Identity } from './permissions';
 import { todayDayNumber } from './plan';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
@@ -65,6 +66,8 @@ export const render = (fit?: boolean) => renderer(fit);
 const same = (a: unknown, b: unknown) => String(a) === String(b);
 
 export const trips = () => sortTrips(state.data.trips, state.data.countries);
+// 站長自己的行程，不含朋友分享來的
+export const hostTrips = () => trips().filter(isHostTrip);
 export const trip = (): Trip | null => state.data.trips.find((t) => same(t.id, state.tripId)) ?? null;
 export const tripById = (id: unknown) => state.data.trips.find((t) => same(t.id, id)) ?? null;
 export const spotById = (id: unknown): Spot | null => state.data.spots.find((s) => same(s.id, id)) ?? null;
@@ -110,7 +113,7 @@ export function stopCount(rows: DaySpot[]): string {
   return !zones ? `${spots} 站` : `${zones} 個商圈${spots ? `、${spots} 個固定的點` : ''}`;
 }
 
-export const canEdit = () => canEditTrip(state.identity, state.tripId);
+export const canEdit = () => canEditTrip(state.identity, trip());
 export const startDateOf = (tripId: unknown): string => state.data.schedules[String(tripId)] ?? '';
 export const todayOf = (tripId: unknown): number => todayDayNumber(startDateOf(tripId), daysOf(tripId).map((d) => d.day_number));
 export function setStartDate(tripId: string, value: string) {
@@ -159,7 +162,7 @@ export function mineOn(spotId: unknown): SpotMark | null {
   if (mine?.marks !== marks || mine.userId !== userId) mine = { marks, userId, map: myMarks(marks, userId) };
   return mine.map.get(String(spotId)) ?? null;
 }
-export const tracksOwn = (s: Spot) => tracksOwnFor(state.identity, s, tripById(s.trip_id), mineOn(s.id));
+export const tracksOwn = (s: Spot) => tracksOwnFor(state.identity, tripById(s.trip_id), mineOn(s.id));
 // 去過沒的唯一入口，各畫面不可自己讀 spots.status
 export const statusOf = (s: Spot) => statusFor(tracksOwn(s), s, mineOn(s.id));
 // 時間軸上這一站打勾了沒。各記各的人看自己的去過，商圈沒有個人紀錄所以不打勾；其他人看共用的 is_done

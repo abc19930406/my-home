@@ -80,12 +80,12 @@ test('身份與權限', () => {
   assert.equal(resolveIdentity({ ...base, countryIds: ['c1'] }).role, 'shopper');
   const editor = resolveIdentity({ ...base, tripPermissions: [{ trip_id: 't1', can_edit_itinerary: true }] });
   assert.equal(editor.role, 'editor');
-  assert.ok(canEditTrip(editor, 't1'));
-  assert.ok(!canEditTrip(editor, 't2'));
+  assert.ok(canEditTrip(editor, { id: 't1' }));
+  assert.ok(!canEditTrip(editor, { id: 't2' }));
   const wishOnly = resolveIdentity({ ...base, tripPermissions: [{ trip_id: 't1', can_edit_wishlist: true }] });
   assert.equal(wishOnly.role, 'friend');
-  assert.ok(!canEditTrip(wishOnly, 't1'));
+  assert.ok(!canEditTrip(wishOnly, { id: 't1' }));
   const admin = resolveIdentity({ ...base, email: 'boss@example.com' });
-  assert.ok(admin.isAdmin && canEditTrip(admin, 'anything'));
+  assert.ok(admin.isAdmin && canEditTrip(admin, { id: 'anything' }) && canEditTrip(admin, null));
   assert.ok(!resolveIdentity({ ...base, adminEmail: '', email: '' }).isAdmin);
 });

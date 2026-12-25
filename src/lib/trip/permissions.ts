@@ -1,4 +1,5 @@
 // 由身份資料推出「畫面上能做什麼」。這裡只決定顯示哪些按鈕，真正的權限一律由資料庫 RLS 把關。
+import { isMine, type OwnedTrip } from './own-trip.ts';
 
 export interface TripPermission {
   trip_id: string;
@@ -82,28 +83,33 @@ export function canEditItem(identity: Identity, item: ItemOwner): boolean {
   return canAddItem(identity, item.country_id) && !!item.created_by && item.created_by === identity.userId;
 }
 
-export function canEditTrip(identity: Identity, tripId: string | null | undefined): boolean {
-  if (identity.isAdmin) return true;
-  return !!tripId && identity.editableTripIds.includes(String(tripId));
+// 朋友自己的行程只有本人能改，站長也不行(資料庫端是 can_edit_trip)。被移出名單後只能看
+export function canEditTrip(identity: Identity, trip: OwnedTrip | null | undefined): boolean {
+  if (trip?.owner_email) return identity.allowed && isMine(identity, trip);
+  return identity.isAdmin || (!!trip && identity.editableTripIds.includes(String(trip.id)));
 }
+
+// 名稱、出發日、刪除、分享：站長對自己的行程、朋友對自己的行程。協作者不行
+export const canOwnTrip = (identity: Identity, trip: OwnedTrip | null | undefined): boolean =>
+  trip?.owner_email ? canEditTrip(identity, trip) : identity.isAdmin;
 
 // ---- 必去(ZONE_SPEC 第 5 章；資料庫端是 can_mark_spot) ----
 
-export interface MarkTrip {
-  id: unknown;
+export interface MarkTrip extends OwnedTrip {
   country_id?: string | null;
 }
 
 // 這一趟的景點能不能標
 export function canMarkIn(identity: Identity, trip: MarkTrip | null): boolean {
   if (!identity.userId) return false;
+  if (trip?.owner_email) return canEditTrip(identity, trip);
   if (identity.isAdmin || identity.allowed) return true;
   return !!trip && (identity.tripIds.includes(String(trip.id)) || (!!trip.country_id && identity.countryIds.includes(String(trip.country_id))));
 }
 
 // 去過記在自己那一份(5.1)：能標的人裡，不能編輯這一趟的。可編輯的人共用景點上的紀錄，不能標的人只看
 export const keepsOwnVisits = (identity: Identity, trip: MarkTrip | null): boolean =>
-  canMarkIn(identity, trip) && !canEditTrip(identity, trip && String(trip.id));
+  canMarkIn(identity, trip) && !canEditTrip(identity, trip);
 
-export const canMark = (identity: Identity, spot: { trip_id: string | null; is_private?: boolean | null }, trip: MarkTrip | null): boolean =>
-  canMarkIn(identity, trip) && (!spot.is_private || canEditTrip(identity, spot.trip_id));
+export const canMark = (identity: Identity, spot: { is_private?: boolean | null }, trip: MarkTrip | null): boolean =>
+  canMarkIn(identity, trip) && (!spot.is_private || canEditTrip(identity, trip));

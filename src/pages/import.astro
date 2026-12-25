@@ -71,6 +71,9 @@ import '../styles/import.css';
     let rows: any[] = [];
     let trips: any[] = [];
     let allTrips: any[] = [];
+    // 朋友分享給站長看的行程：不能匯進去，也不參與重複比對
+    let friendTrips = new Set<string>();
+    const hostOnly = (spots: any[]) => spots.filter((s) => !friendTrips.has(s.trip_id));
     let groupTrip: Record<string, string> = {};
     let skipped = { exists: 0, fileDup: 0, nonJapan: 0 };
     let busy = false;
@@ -160,10 +163,11 @@ import '../styles/import.css';
           supabase.from('spot_subtypes').select('*'),
         ]);
         for (const r of [spotRes, tripRes, countryRes, typeRes, subRes]) if (r.error) throw r.error;
-        const existing: any[] = spotRes.data!;
+        friendTrips = new Set(tripRes.data.filter((t: any) => t.owner_email).map((t: any) => t.id));
+        const existing: any[] = hostOnly(spotRes.data!);
         const byPlaceId = new Map(existing.filter((s) => s.place_id).map((s) => [s.place_id, s]));
         const japan = countryRes.data.find((c: any) => c.name === '日本') || countryRes.data.find((c: any) => c.is_default);
-        allTrips = sortTrips(tripRes.data, countryRes.data);
+        allTrips = sortTrips(tripRes.data.filter((t: any) => !t.owner_email), countryRes.data);
         trips = allTrips.filter((t) => t.country_id === japan?.id);
 
         const Place = (await loadPlaces()).Place;
@@ -403,9 +407,9 @@ import '../styles/import.css';
       let aborted = '';
       try {
         // 寫入前重新比對一次，避免另一個分頁或前一次中斷已寫入造成重複
-        const fresh = await fetchAllRows(supabase, 'spots', { columns: 'id, place_id' });
+        const fresh = await fetchAllRows(supabase, 'spots', { columns: 'id, place_id, trip_id' });
         if (fresh.error) throw fresh.error;
-        const have = new Set(fresh.data!.map((s) => s.place_id).filter(Boolean));
+        const have = new Set(hostOnly(fresh.data!).map((s) => s.place_id).filter(Boolean));
         const queue = list.filter((r) => {
           if (!have.has(r.placeId)) return true;
           alreadyThere++;
@@ -431,13 +435,13 @@ import '../styles/import.css';
             continue;
           }
           // 整批失敗：先查哪些其實已寫入(例如回應遺失)，其餘逐筆寫入找出原因
-          const check = await supabase.from('spots').select('place_id').in('place_id', chunk.map((r) => r.placeId));
+          const check = await supabase.from('spots').select('place_id, trip_id').in('place_id', chunk.map((r) => r.placeId));
           if (check.error) {
             aborted = `無法確認寫入狀態：${check.error.message}`;
             chunk.forEach((r) => failures.push({ row: r, reason: '狀態不明，請重新查詢比對' }));
             break;
           }
-          const landed = new Set(check.data.map((s: any) => s.place_id));
+          const landed = new Set(hostOnly(check.data).map((s: any) => s.place_id));
           let chunkOk = 0;
           for (const r of chunk) {
             if (landed.has(r.placeId)) { ok(r); chunkOk++; continue; }

@@ -8,8 +8,8 @@ export const myMarks = (marks: SpotMark[] | null, userId: string | null): Map<st
   new Map((marks ?? []).filter((m) => !!userId && m.user_id === userId).map((m) => [String(m.spot_id), m]));
 
 // 這個人的去過是不是記在自己那一份(ZONE_SPEC 5.1)。權限被收回後，自己標過的仍看得到、可以清掉
-export const tracksOwn = (identity: Identity, spot: Pick<Spot, 'trip_id'>, trip: MarkTrip | null, mine: SpotMark | null): boolean =>
-  !canEditTrip(identity, spot.trip_id) && (keepsOwnVisits(identity, trip) || !!mine?.visited_at);
+export const tracksOwn = (identity: Identity, trip: MarkTrip | null, mine: SpotMark | null): boolean =>
+  !canEditTrip(identity, trip) && (keepsOwnVisits(identity, trip) || !!mine?.visited_at);
 
 // 這個人看到的去過沒。沒讀到個人標記時當成想去，不拿站長的紀錄頂替
 export const statusFor = (own: boolean, spot: Pick<Spot, 'status'>, mine: SpotMark | null): 'want' | 'visited' =>

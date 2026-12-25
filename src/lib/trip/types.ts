@@ -18,6 +18,8 @@ export interface Trip {
   note?: string | null;
   description?: string | null;
   created_at?: string | null;
+  owner_email?: string | null; // 空白＝站長的行程；有信箱＝那位朋友自己的
+  share_with_host?: boolean | null; // 朋友讓站長也看得到(只能看)
 }
 
 export interface SpotType {

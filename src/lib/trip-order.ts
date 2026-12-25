@@ -7,6 +7,7 @@ export interface TripLike {
   sort_order?: number | null;
   is_default?: boolean | null;
   created_at?: string | null;
+  owner_email?: string | null; // 有值是朋友自己的行程，不參與站長的預設與排序
 }
 
 export interface CountryLike {
@@ -30,12 +31,13 @@ export function sortTrips<T extends TripLike>(trips: T[], countries: CountryLike
 
 // 切到某國時要打開哪一趟：預設行程在該國就開它，否則開該國第一趟。trips 需已用 sortTrips 排好
 export function openingTrip<T extends TripLike>(trips: T[], countryId: unknown): T | null {
-  const inCountry = trips.filter((t) => same(t.country_id, countryId));
+  const inCountry = trips.filter((t) => !t.owner_email && same(t.country_id, countryId));
   return inCountry.find((t) => t.is_default) ?? inCountry[0] ?? null;
 }
 
-// 進入頁面：有預設行程就開它；否則依國家順序，第一個有行程的國家的第一趟
-export function initialSelection<T extends TripLike>(trips: T[], countries: CountryLike[]) {
+// 進入頁面(只看站長的行程)：有預設行程就開它；否則依國家順序，第一個有行程的國家的第一趟
+export function initialSelection<T extends TripLike>(all: T[], countries: CountryLike[]) {
+  const trips = all.filter((t) => !t.owner_email);
   const preset = trips.find((t) => t.is_default && countries.some((c) => same(c.id, t.country_id)));
   const country = preset
     ? countries.find((c) => same(c.id, preset.country_id))
@@ -44,7 +46,7 @@ export function initialSelection<T extends TripLike>(trips: T[], countries: Coun
   return { countryId, tripId: openingTrip(trips, countryId)?.id ?? null };
 }
 
-// 新行程(或換國家的行程)排在該國最後
-export function nextSortOrder(trips: TripLike[], countryId: unknown): number {
-  return trips.filter((t) => same(t.country_id, countryId)).reduce((max, t) => Math.max(max, t.sort_order ?? 0), 0) + 1;
+// 新行程(或換國家的行程)排在該國最後，只和同一位主人的比
+export function nextSortOrder(trips: TripLike[], countryId: unknown, owner: string | null = null): number {
+  return trips.filter((t) => same(t.country_id, countryId) && (t.owner_email || null) === owner).reduce((max, t) => Math.max(max, t.sort_order ?? 0), 0) + 1;
 }

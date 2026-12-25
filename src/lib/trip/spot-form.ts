@@ -5,9 +5,11 @@ import { insertSpot, updateSpots, type SpotInput } from './data';
 import type { LatLng } from './geo';
 import { loadGoogle, mapsKey, panTo } from './map';
 import { mountPhotos, photosHtml } from './photos';
+import { sameOwner } from './own-trip';
+import { canEditTrip } from './permissions';
 import { closeSheets, openSheet, popSheet, sheetOpen, toast } from './sheet';
 import { moveWithUndo } from './spot-move';
-import { canEdit, render, spotById, state, tripById, trips, upsertSpots } from './store';
+import { canEdit, render, spotById, state, trip, tripById, trips, upsertSpots } from './store';
 import { $, esc } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
@@ -61,16 +63,17 @@ export async function fetchPlace(placeId: string): Promise<any> {
   return place;
 }
 
-// 存過同一個地點、或附近有很像的景點時的提醒；沒有就回空字串
+// 存過同一個地點、或附近有很像的景點時的提醒，只比對同一位主人的行程；沒有就回空字串
 export function duplicateNotice(draft: Pick<SpotDraft, 'name' | 'placeId' | 'lat' | 'lng'>): string {
   const where = (tripId: unknown) => tripById(tripId)?.name ?? '未歸屬行程';
-  const same = state.data.spots.filter((s) => draft.placeId && s.place_id === draft.placeId);
+  const spots = state.data.spots.filter((s) => sameOwner(tripById(s.trip_id), trip()));
+  const same = spots.filter((s) => draft.placeId && s.place_id === draft.placeId);
   if (same.length) {
     const names = [...new Set(same.map((s) => `「${where(s.trip_id)}」`))].join('、');
     return `已在${names}（${same[0].name}），仍可儲存`;
   }
   const near = draft.lat != null && draft.lng != null
-    ? findNearbyDuplicate({ name: draft.name, lat: draft.lat, lng: draft.lng }, state.data.spots)
+    ? findNearbyDuplicate({ name: draft.name, lat: draft.lat, lng: draft.lng }, spots)
     : null;
   return near ? `可能重複：「${near.spot.name}」在「${where(near.spot.trip_id)}」，相距 ${Math.round(near.meters)} 公尺，仍可儲存` : '';
 }
@@ -118,7 +121,7 @@ export function openSpotForm(options: { id?: string; prefill?: Partial<SpotDraft
   let dirty = false;
   let linkSeq = 0;
 
-  const editableTrips = () => trips().filter((t) => state.identity.isAdmin || state.identity.editableTripIds.includes(String(t.id)));
+  const editableTrips = () => trips().filter((t) => sameOwner(t, trip()) && canEditTrip(state.identity, t));
   const moreOpen = !!(spot?.open_hours || spot?.price || images.length);
   const fromTrip = String(spot?.trip_id ?? state.tripId);
   // 新增時一定顯示；編輯時有別趟可搬才顯示

@@ -5,7 +5,7 @@ import { imagesOf } from './more';
 import { canAddItem, canEditItem } from './permissions';
 import { photoField, photosHtml } from './photos';
 import { openSheet, popSheet, toast } from './sheet';
-import { render, state, trips } from './store';
+import { hostTrips, render, state } from './store';
 import type { Item } from './types';
 import { $, actions, esc } from './ui';
 import { countryOf, itemById } from './view-items';
@@ -32,7 +32,7 @@ function tripOptions(countryId: string, selected: unknown) {
   const country = state.data.countries.find((c) => same(c.id, countryId));
   return (
     option('', `${country?.name ?? ''}一般收藏`, selected) +
-    trips().filter((t) => same(t.country_id, countryId)).map((t) => option(t.id, t.name, selected)).join('')
+    hostTrips().filter((t) => same(t.country_id, countryId)).map((t) => option(t.id, t.name, selected)).join('')
   );
 }
 

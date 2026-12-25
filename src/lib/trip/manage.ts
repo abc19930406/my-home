@@ -3,7 +3,7 @@ import { moveSpots } from './data';
 import { deleteRow, insertRow, listWhere, updateRow } from './data-more';
 import { categoryIds, reorder, validEmail } from './more';
 import { closeSheets, confirmSheet, openSheet, popSheet, toast } from './sheet';
-import { render, state, trips } from './store';
+import { hostTrips, render, state } from './store';
 import type { Category, Country, SpotSubtype, SpotType } from './types';
 import { $, actions, empty, esc, icon } from './ui';
 import { offlineBlocked, refresh, runWrite } from './write';
@@ -416,7 +416,7 @@ actions['orphan-all'] = () => {
 
 actions['orphan-move'] = () => {
   const ids = orphanSpots().map((s) => String(s.id)).filter((id) => picked.has(id));
-  const targets = trips();
+  const targets = hostTrips();
   if (!ids.length || !targets.length || !allowed()) return;
   openSheet({
     view: () => ({

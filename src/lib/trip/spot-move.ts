@@ -1,13 +1,14 @@
 // 把景點搬到別趟與復原。批次列和編輯表單共用。
 import { insertDaySpots, insertRoutes, moveSpots, readMoveSnapshot, type MoveSnapshot } from './data';
+import { sameOwner } from './own-trip';
 import { canEditTrip } from './permissions';
 import { toast } from './sheet';
 import { asNewRows, removeDaySpots, render, spotById, state, tripById, trips } from './store';
 import { runWrite } from './write';
 
-// 可以搬過去的行程：有編輯權限、且不是原本那一趟
+// 可以搬過去的行程：有編輯權限、同一位主人、且不是原本那一趟
 export const moveTargets = (fromTripId: unknown) =>
-  trips().filter((t) => String(t.id) !== String(fromTripId) && canEditTrip(state.identity, String(t.id)));
+  trips().filter((t) => String(t.id) !== String(fromTripId) && sameOwner(t, tripById(fromTripId)) && canEditTrip(state.identity, t));
 
 function place(ids: string[], tripId: string) {
   for (const id of ids) {

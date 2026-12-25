@@ -41,7 +41,7 @@ actions.must = (id, el) => {
 // 可編輯這一趟的人寫景點上共用的紀錄，其他人寫自己那一份
 
 export function canSeen(s: Spot): boolean {
-  if (!tracksOwn(s)) return canEditTrip(state.identity, s.trip_id);
+  if (!tracksOwn(s)) return canEditTrip(state.identity, tripById(s.trip_id));
   return !!state.data.marks && (allowed(s) || !!mineOn(s.id)?.visited_at);
 }
 

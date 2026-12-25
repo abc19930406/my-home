@@ -114,6 +114,19 @@
 
 在站長行程的總覽和「更多」分頁。按下直接複製全部公開內容並打開那一份，可復原（刪掉剛建立的那一趟）。訪客與未受邀帳號不顯示。不會標「站長推薦」。
 
+### 2.6 第 1 階段補充（2026-12-25 站長核准）
+
+和前面不同的地方，以這裡為準。
+
+1. 朋友打開分享後，站長仍看不到他行程裡的必去。4.2 的 `spot_marks_follow_spot` 已照這條修正。
+2. 「上次開的」只記行程編號，登出不清。登入前自動打開的那一趟不算指定的行程，登入後回到自己上次那一趟；自己點選或網址指定的仍優先。
+3. 「我的行程」、頂端標示、開行程只給朋友名單（`allowed_users`）上的人。只有協作者身份的人畫面不變。
+4. 不改 `JapanCollection.astro`、`TripPlanner.astro`（`CLAUDE.md` 規定舊版凍結）。讀寫由資料庫擋，`trip-order.ts` 只認站長的行程，所以舊版的預設行程不變。
+5. 朋友刪行程時先刪附件，再刪行程；行程刪掉後他就沒有權限清附件。站長刪自己行程的順序不變。
+6. 刪商圈的確認畫面寫明「朋友的行程排了這一區也會移出」。
+7. 離線快取記下帳號，換了帳號或沒登入時不顯示朋友的行程。站長看到的分享行程不存。
+8. 「還沒打開過的站長給的行程先開」留到第 2 階段，和複製一起做。
+
 ---
 
 ## 3. 規則
@@ -178,6 +191,63 @@ from information_schema.triggers where trigger_schema = 'public' order by 1, 2;
 - 沒有產生欄位（`is_generated` 都是 `NEVER`）。各表主鍵 `id` 都是 `uuid`。
 - `trips.name` 沒有唯一限制。
 - `trip_notes` 有 `files`、`is_private`。
+
+上面五段在 Supabase 要分開執行。下面這段內容相同，結果集中在一格，信箱會自動遮掉（2026-12-25 補）：
+
+```sql
+with x(k, v) as (
+  select '1 函式 ' || p.proname, pg_get_functiondef(p.oid)
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('is_admin','is_friend','can_edit_trip','can_mark_spot','can_edit_trip_file',
+                      'can_read_trip_file','move_spots','copy_trip','trips_guard','spots_owner_guard')
+  union all
+  select '2 規則 ' || tablename || ' ' || cmd || ' ' || policyname,
+         permissive || ' ' || roles::text || ' using: ' || coalesce(qual, '-') || ' check: ' || coalesce(with_check, '-')
+  from pg_policies
+  where schemaname = 'public'
+    and tablename in ('trips','trip_days','spots','day_spots','spot_transport_routes',
+                      'trip_subway_categories','trip_notes','trip_schedule','spot_marks','zones')
+  union all
+  select '3 欄位 ' || table_name,
+         string_agg(column_name || ' ' || data_type
+           || case when is_nullable = 'NO' then ' 必填' else '' end
+           || case when is_generated <> 'NEVER' then ' 產生欄位' else '' end
+           || case when column_default is not null then ' 預設' else '' end, ', ' order by ordinal_position)
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name in ('trips','trip_days','spots','day_spots','spot_transport_routes','trip_subway_categories',
+                       'trip_notes','trip_schedule','spot_marks','zones','allowed_users')
+  group by table_name
+  union all
+  select '4 限制 ' || conrelid::regclass || ' ' || conname, pg_get_constraintdef(oid)
+  from pg_constraint
+  where contype in ('p','u','c','f')
+    and (conrelid in ('public.trips'::regclass,'public.trip_days'::regclass,'public.spots'::regclass,
+                      'public.day_spots'::regclass,'public.trip_notes'::regclass,'public.trip_schedule'::regclass,
+                      'public.trip_subway_categories'::regclass)
+         or confrelid = 'public.trips'::regclass)
+  union all
+  select '5 觸發器 ' || tgrelid::regclass || ' ' || tgname, pg_get_triggerdef(oid)
+  from pg_trigger
+  where not tgisinternal and tgrelid in (select c.oid from pg_class c where c.relnamespace = 'public'::regnamespace)
+  union all
+  select '6 授權 ' || table_name, string_agg(grantee || ':' || privilege_type, ', ' order by grantee, privilege_type)
+  from information_schema.role_table_grants
+  where table_schema = 'public' and table_name in ('trips','spots','trip_schedule') and grantee in ('anon','authenticated')
+  group by table_name
+  union all
+  select '7 數量', (select count(*) from public.trips) || ' 趟行程，' || (select count(*) from public.spots) || ' 個景點'
+)
+select regexp_replace(string_agg('## ' || k || chr(10) || v, chr(10) order by k),
+                      '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+', '(信箱)', 'g') as 查詢結果
+from x;
+```
+
+核對，任何一項不符就先停下來告訴我：
+
+- `trips.country_id` 的外鍵不是連動刪除（`on delete cascade`），否則刪國家會刪掉朋友的行程。
+- `trips`、`spots` 等表沒有只看 `is_admin()` 就放行景點、天數寫入的政策。
 
 ### 4.2 修改之一：主人與權限（第 1 階段）
 
@@ -264,7 +334,14 @@ create policy "trip_notes_owned_private_update" on public.trip_notes
   with check (is_private or trip_id in (select id from public.trips where owner_email is null));
 create policy "spot_marks_follow_spot" on public.spot_marks
   as restrictive for select to authenticated
-  using (user_id = auth.uid() or spot_id in (select id from public.spots));
+  -- 朋友打開分享後，他行程裡的必去站長仍看不到(2026-12-25 修正)
+  using (
+    user_id = auth.uid()
+    or spot_id in (
+      select s.id from public.spots s
+      where s.trip_id is null or s.trip_id in (select id from public.trips where owner_email is null)
+    )
+  );
 
 -- 4. 朋友可以新增、修改、刪除自己的行程；站長不能動朋友的
 create policy "trips_owner_insert" on public.trips
@@ -389,6 +466,160 @@ select (select count(*) from public.trips) as 行程,
 ```
 
 「朋友的行程」要是 0。再用沒登入的視窗打開 `/trip`，三趟行程和景點數都要和之前一樣。
+
+執行後再跑這段權限測試。會用假的朋友帳號實際試一遍再全部撤回，每一行都要是「正常」（2026-12-25 補）：
+
+```sql
+do $$
+declare
+  u record; v_admin text; v_a text; v_b text; v_c text; v_uid uuid;
+  v_country uuid; v_zone uuid; v_type uuid; v_host uuid; v_host_spot uuid;
+  v_trip uuid; v_day uuid; v_spot uuid; v_room uuid; n integer; m integer; r text := '';
+begin
+  for u in select id, email from auth.users loop
+    v_admin := json_build_object('sub', u.id, 'email', u.email, 'role', 'authenticated')::text;
+    perform set_config('request.jwt.claims', v_admin, true);
+    exit when public.is_admin();
+  end loop;
+  select id into v_uid from auth.users where id <> u.id limit 1;
+  v_a := json_build_object('sub', v_uid, 'email', 'test-a@example.test', 'role', 'authenticated')::text;
+  v_b := json_build_object('sub', gen_random_uuid(), 'email', 'test-b@example.test', 'role', 'authenticated')::text;
+  v_c := json_build_object('sub', gen_random_uuid(), 'email', 'nobody@example.test', 'role', 'authenticated')::text;
+
+  begin
+    insert into allowed_users (email) values ('test-a@example.test'), ('test-b@example.test');
+    select id, country_id into v_zone, v_country from zones limit 1;
+    select id into v_type from spot_types where is_lodging limit 1;
+    select id, trip_id into v_host_spot, v_host from spots where not is_private and trip_id is not null limit 1;
+
+    -- 朋友 A
+    perform set_config('request.jwt.claims', v_a, true);
+    execute 'set local role authenticated';
+    insert into trips (name, emoji, country_id, sort_order, owner_email)
+      values ('測試', '🧳', v_country, 1, 'test-a@example.test') returning id into v_trip;
+    insert into trip_days (trip_id, day_number) values (v_trip, 1) returning id into v_day;
+    insert into day_spots (day_id, zone_id, order_index) values (v_day, v_zone, 0);
+    insert into spots (trip_id, name, address, lat, lng, status)
+      values (v_trip, '測試店', '測試', 35.7, 139.7, 'want') returning id into v_spot;
+    insert into spots (trip_id, name, address, lat, lng, status, spot_type_id, is_private)
+      values (v_trip, '測試住宿', '測試', 35.7, 139.7, 'want', v_type, true) returning id into v_room;
+    insert into trip_schedule (trip_id, start_date) values (v_trip, current_date);
+    insert into trip_notes (trip_id, title, is_private, sort_order) values (v_trip, '測試', true, 0);
+    insert into spot_marks (spot_id, is_must) values (v_spot, true);
+    r := r || '朋友開行程、排商圈、加住宿、設出發日、寫注意事項、標必去：正常' || chr(10);
+
+    begin
+      insert into trip_notes (trip_id, title, is_private, sort_order) values (v_trip, '測試', false, 1);
+      r := r || '擋下朋友公開注意事項：失敗' || chr(10);
+    exception when others then r := r || '擋下朋友公開注意事項：正常' || chr(10);
+    end;
+    begin
+      update trips set owner_email = null where id = v_trip;
+      r := r || '擋下把行程變成公開：失敗' || chr(10);
+    exception when others then r := r || '擋下把行程變成公開：正常' || chr(10);
+    end;
+    begin
+      update spots set trip_id = v_host where id = v_spot;
+      r := r || '擋下把景點搬進站長的行程：失敗' || chr(10);
+    exception when others then r := r || '擋下把景點搬進站長的行程：正常' || chr(10);
+    end;
+    begin
+      insert into day_spots (day_id, spot_id, order_index) values (v_day, v_host_spot, 1);
+      r := r || '擋下排站長行程的景點：失敗' || chr(10);
+    exception when others then r := r || '擋下排站長行程的景點：正常' || chr(10);
+    end;
+    update trips set name = name where id = v_host;
+    get diagnostics n = row_count;
+    update spots set name = name where id = v_host_spot;
+    get diagnostics m = row_count;
+    r := r || '朋友改不了站長的行程和景點：' || case when n + m = 0 then '正常' else '失敗' end || chr(10);
+
+    -- 站長，還沒分享
+    perform set_config('request.jwt.claims', v_admin, true);
+    n := (select count(*) from trips where id = v_trip) + (select count(*) from trip_days where trip_id = v_trip)
+       + (select count(*) from spots where trip_id = v_trip) + (select count(*) from day_spots where day_id = v_day)
+       + (select count(*) from trip_schedule where trip_id = v_trip) + (select count(*) from trip_notes where trip_id = v_trip)
+       + (select count(*) from spot_marks where spot_id = v_spot);
+    r := r || '沒分享時站長什麼都看不到：' || case when n = 0 then '正常' else '失敗' end || chr(10);
+    begin
+      insert into spots (trip_id, name, address, lat, lng, status) values (v_trip, '測試', '測試', 35.7, 139.7, 'want');
+      r := r || '擋下站長加景點到朋友的行程：失敗' || chr(10);
+    exception when others then r := r || '擋下站長加景點到朋友的行程：正常' || chr(10);
+    end;
+
+    -- 朋友分享給站長看
+    perform set_config('request.jwt.claims', v_a, true);
+    update trips set share_with_host = true where id = v_trip;
+    perform set_config('request.jwt.claims', v_admin, true);
+    n := (select count(*) from trips where id = v_trip) + (select count(*) from trip_days where trip_id = v_trip)
+       + (select count(*) from day_spots where day_id = v_day) + (select count(*) from spots where id = v_spot);
+    r := r || '分享後站長看得到行程、天數、安排、景點：' || case when n = 4 then '正常' else '失敗' end || chr(10);
+    n := (select count(*) from spots where id = v_room) + (select count(*) from trip_schedule where trip_id = v_trip)
+       + (select count(*) from trip_notes where trip_id = v_trip) + (select count(*) from spot_marks where spot_id = v_spot);
+    r := r || '分享後站長仍看不到住宿、出發日、注意事項、必去：' || case when n = 0 then '正常' else '失敗' end || chr(10);
+    update trips set name = '改掉' where id = v_trip;
+    get diagnostics n = row_count;
+    update spots set name = '改掉' where id = v_spot;
+    get diagnostics m = row_count;
+    n := n + m;
+    delete from trips where id = v_trip;
+    get diagnostics m = row_count;
+    r := r || '分享後站長不能改也不能刪：' || case when n + m = 0 then '正常' else '失敗' end || chr(10);
+
+    -- 另一位朋友
+    perform set_config('request.jwt.claims', v_b, true);
+    n := (select count(*) from trips where id = v_trip) + (select count(*) from trip_days where trip_id = v_trip)
+       + (select count(*) from spots where trip_id = v_trip) + (select count(*) from day_spots where day_id = v_day)
+       + (select count(*) from trip_schedule where trip_id = v_trip) + (select count(*) from trip_notes where trip_id = v_trip);
+    r := r || '其他朋友看不到：' || case when n = 0 then '正常' else '失敗' end || chr(10);
+    begin
+      insert into trips (name, country_id, owner_email) values ('冒名', v_country, 'test-a@example.test');
+      r := r || '擋下冒用別人的名字開行程：失敗' || chr(10);
+    exception when others then r := r || '擋下冒用別人的名字開行程：正常' || chr(10);
+    end;
+    begin
+      insert into trips (name, country_id) values ('公開', v_country);
+      r := r || '擋下朋友開公開的行程：失敗' || chr(10);
+    exception when others then r := r || '擋下朋友開公開的行程：正常' || chr(10);
+    end;
+
+    -- 沒被邀請的帳號
+    perform set_config('request.jwt.claims', v_c, true);
+    begin
+      insert into trips (name, country_id, owner_email) values ('陌生', v_country, 'nobody@example.test');
+      r := r || '擋下沒被邀請的人開行程：失敗' || chr(10);
+    exception when others then r := r || '擋下沒被邀請的人開行程：正常' || chr(10);
+    end;
+
+    -- 沒登入
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    execute 'set local role anon';
+    n := (select count(*) from trips where id = v_trip) + (select count(*) from trip_days where trip_id = v_trip)
+       + (select count(*) from spots where trip_id = v_trip) + (select count(*) from day_spots where day_id = v_day)
+       + (select count(*) from trip_notes where trip_id = v_trip);
+    m := (select count(*) from trips where id = v_host) + (select count(*) from spots where id = v_host_spot);
+    r := r || '沒登入看不到朋友的，照樣看得到站長的：' || case when n = 0 and m = 2 then '正常' else '失敗' end || chr(10);
+
+    -- 朋友刪掉自己的行程，景點要一起消失
+    perform set_config('request.jwt.claims', v_a, true);
+    execute 'set local role authenticated';
+    delete from trips where id = v_trip;
+    get diagnostics n = row_count;
+    execute 'reset role';
+    m := (select count(*) from spots where id in (v_spot, v_room));
+    r := r || '朋友刪行程，景點一起刪掉：' || case when n = 1 and m = 0 then '正常' else '失敗' end || chr(10);
+    raise exception 'undo';
+  exception when others then
+    if sqlerrm <> 'undo' then r := r || '測試中斷：' || sqlerrm || chr(10); end if;
+  end;
+  execute 'reset role';
+  perform set_config('own.check', rtrim(r, chr(10)), true);
+end $$;
+select (select count(*) from public.trips) as 行程,
+  (select count(*) from public.trips where owner_email is not null) as 朋友的行程,
+  (select count(*) from public.spots) as 景點,
+  unnest(string_to_array(current_setting('own.check'), chr(10))) as 測試結果;
+```
 
 ### 4.3 修改之二：複製（第 2 階段）
 

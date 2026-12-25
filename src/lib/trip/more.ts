@@ -1,4 +1,5 @@
 // 「更多」分頁用到的純函式。
+import { sameOwner } from './own-trip.ts';
 import type { Category, Route, Trip, TripCategory } from './types';
 
 // 和相鄰的一個對調後重新編號 0…n-1，只回傳序號有變的
@@ -15,10 +16,10 @@ export function reorder(list: { id: string; sort_order?: number | null }[], id: 
 export const categoryIds = (categories: Category[], id: string) =>
   categories.filter((c) => String(c.id) === id || String(c.parent_id) === id).map((c) => String(c.id));
 
-// 刪行程時景點可以搬去哪：同國家的排前面，其餘照原順序(傳進來的清單要先排好)
+// 刪行程時景點可以搬去哪(同一位主人的行程)：同國家的排前面，其餘照原順序(傳進來的清單要先排好)
 export function moveChoices(list: Trip[], tripId: string): Trip[] {
   const current = list.find((t) => String(t.id) === tripId);
-  const others = list.filter((t) => String(t.id) !== tripId);
+  const others = list.filter((t) => String(t.id) !== tripId && sameOwner(t, current));
   const near = (t: Trip) => (current && String(t.country_id) === String(current.country_id) ? 0 : 1);
   return others.sort((a, b) => near(a) - near(b));
 }
