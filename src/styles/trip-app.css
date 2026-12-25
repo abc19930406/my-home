@@ -258,11 +258,13 @@
 .ta-herebar button { flex: none; min-height: 44px; padding: 0 8px; color: var(--red); font-weight: 600; font-size: 14px; }
 .ta-herebar button:disabled { color: var(--mute); }
 .ta-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.ta-hereacts { display: flex; flex: none; }
-.ta-hereacts > * + * { margin-left: -2px; }
+.ta-side { display: flex; flex: none; }
+.ta-app .ta-act { width: 48px; min-height: 52px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 10px; color: var(--red); }
+.ta-app .ta-act.ta-okc { color: var(--ok); }
+.ta-act small { font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.ta-act:is(button, a):hover { background: var(--oak-soft); }
 .ta-hint { padding: 11px 14px !important; margin: 12px 16px !important; background: #fff6df; border: 1px solid #ebd9a9; border-radius: 10px; font-size: 15px; overflow-wrap: anywhere; }
 .ta-pad > .ta-hint { margin: 0 0 14px !important; }
-.ta-addd.ta-okc { color: var(--ok) !important; }
 .ta-pad.ta-tight0 { padding-bottom: 0; }
 .ta-line > button { flex: 1; min-width: 0; padding: 8px 0; }
 .ta-tr .ta-pill { margin-top: 4px; }

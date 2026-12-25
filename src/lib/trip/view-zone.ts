@@ -2,7 +2,7 @@
 import { formatDistance } from './geo';
 import { FIRST, metersTo, nearestFirst, placement } from './here';
 import { hereNow, showFirst, startHere } from './here-mode';
-import { canMarkHere, canSeen, hostPill, isMust, showMustButton } from './mark-actions';
+import { actFace, canMarkHere, hostPill, isMust, seenButton, showMustButton } from './mark-actions';
 import { showZone } from './map';
 import { directionsUrl } from './maps-url';
 import { othersWhoWant } from './marks';
@@ -129,17 +129,16 @@ function row(s: Spot, meters: number | null) {
   const fixed = daysOf(state.tripId).flatMap((d) =>
     rowsOf(d.id).filter((x) => String(x.spot_id) === id).map((x) => `<span class="ta-pill">固定在第 ${d.day_number} 天${x.arrival_time ? ` ${esc(String(x.arrival_time).slice(0, 5))}` : ''}</span>`)
   );
-  const side = visited
-    ? canSeen(s)
-      ? `<button type="button" class="ta-addd ta-okc" data-a="seen" data-v="${esc(id)}" aria-label="${esc(s.name)} 改回想去">${icon('circle-check')}</button>`
-      : `<span class="ta-addd ta-okc" role="img" aria-label="去過了">${icon('circle-check')}</span>`
+  const seen = seenButton(s);
+  const first = visited
+    ? seen ? '' : `<span class="ta-act ta-okc">${actFace('circle-check', '去過了')}</span>`
     : hereNow()
-      ? `<span class="ta-hereacts">${externalLink(directionsUrl(s), 'ta-addd', `<span class="ta-sr">帶我去 ${esc(s.name)}</span>${icon('navigation')}`)}${canSeen(s) ? `<button type="button" class="ta-addd ta-okc" data-a="seen" data-v="${esc(id)}" aria-label="${esc(s.name)} 到了">${icon('check')}</button>` : ''}</span>`
-    : showMustButton(s)
-      ? `<button type="button" class="ta-addd" data-a="must" data-v="${esc(id)}" aria-pressed="${must}" aria-label="必去 ${esc(s.name)}">${icon(must ? 'star-filled' : 'star')}</button>`
-      : '<span></span>';
+      ? externalLink(directionsUrl(s), 'ta-act', `${actFace('navigation', '帶我去')}<span class="ta-sr">　${esc(s.name)}</span>`)
+      : showMustButton(s)
+        ? `<button type="button" class="ta-act" data-a="must" data-v="${esc(id)}" aria-pressed="${must}" aria-label="必去　${esc(s.name)}">${actFace(must ? 'star-filled' : 'star', '必去')}</button>`
+        : '';
   return `<li class="ta-spot${state.currentId === id ? ' ta-cur' : ''}" data-s="${esc(id)}"><span class="ta-tile" aria-hidden="true">${esc(emojiOf(s))}</span>
-<button type="button" class="ta-body" data-a="spot" data-v="${esc(id)}"><span class="ta-nm">${esc(s.name)}</span><span class="ta-mt">${meters == null ? '' : `<span class="ta-tm">${formatDistance(meters)}</span>`}<span>${esc(kindName(s))}</span>${fixed.join('')}${hostPill(s)}${others.length ? `<span class="ta-pill ta-g ta-also">${icon('star')} ${esc(others.join('、'))}也想去</span>` : ''}</span>${s.note ? `<span class="ta-no2">${esc(s.note)}</span>` : ''}</button>${side}</li>`;
+<button type="button" class="ta-body" data-a="spot" data-v="${esc(id)}"><span class="ta-nm">${esc(s.name)}</span><span class="ta-mt">${meters == null ? '' : `<span class="ta-tm">${formatDistance(meters)}</span>`}<span>${esc(kindName(s))}</span>${fixed.join('')}${hostPill(s)}${others.length ? `<span class="ta-pill ta-g ta-also">${icon('star')} ${esc(others.join('、'))}也想去</span>` : ''}</span>${s.note ? `<span class="ta-no2">${esc(s.note)}</span>` : ''}</button><span class="ta-side">${first}${seen}</span></li>`;
 }
 
 function panelHtml(zone: Zone, all: Spot[], list: Spot[], on: Row | null) {

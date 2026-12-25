@@ -2,7 +2,7 @@
 import { initialSelection, sortTrips } from '../trip-order';
 import { areaOf } from './area';
 import { myMarks, myMustIds, statusFor, tracksOwn as tracksOwnFor } from './marks';
-import { canEditTrip, GUEST, type Identity } from './permissions';
+import { canEditTrip, GUEST, keepsOwnVisits, type Identity } from './permissions';
 import { todayDayNumber } from './plan';
 import { NO_FILTERS, type Filters, type GroupBy, type SpotInfo } from './spot-filter';
 import type { Data, DaySpot, Route, Spot, SpotMark, SpotSubtype, SpotType, Trip, TripDay, Zone } from './types';
@@ -162,6 +162,12 @@ export function mineOn(spotId: unknown): SpotMark | null {
 export const tracksOwn = (s: Spot) => tracksOwnFor(state.identity, s, tripById(s.trip_id), mineOn(s.id));
 // 去過沒的唯一入口，各畫面不可自己讀 spots.status
 export const statusOf = (s: Spot) => statusFor(tracksOwn(s), s, mineOn(s.id));
+// 時間軸上這一站打勾了沒。各記各的人看自己的去過，商圈沒有個人紀錄所以不打勾；其他人看共用的 is_done
+export function stopDone(x: DaySpot): boolean {
+  const s = x.zone_id == null ? spotById(x.spot_id) : null;
+  if (s && tracksOwn(s)) return statusOf(s) === 'visited';
+  return !keepsOwnVisits(state.identity, trip()) && !!x.is_done;
+}
 
 // 沒有任何商圈的行程一律依地區
 export function groupBy(book: ZoneBook = zonesHere()): GroupBy {

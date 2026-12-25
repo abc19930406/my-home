@@ -5,7 +5,7 @@ import { canEditTrip, canMark, canMarkIn } from './permissions';
 import { toast } from './sheet';
 import { mineOn, spotById, state, statusOf, tracksOwn, trip, tripById, upsertSpots } from './store';
 import type { Spot } from './types';
-import { actions, esc } from './ui';
+import { actions, esc, icon } from './ui';
 import { offlineBlocked, runWrite } from './write';
 
 export const isMust = (s: Spot) => !!mineOn(s.id)?.is_must;
@@ -43,6 +43,14 @@ actions.must = (id, el) => {
 export function canSeen(s: Spot): boolean {
   if (!tracksOwn(s)) return canEditTrip(state.identity, s.trip_id);
   return !!state.data.marks && (allowed(s) || !!mineOn(s.id)?.visited_at);
+}
+
+// 清單與時間軸右邊的按鈕，圖示下面一律有字，現場才不會按錯
+export const actFace = (name: string, label: string) => `${icon(name)}<small>${label}</small>`;
+export function seenButton(s: Spot): string {
+  if (!canSeen(s)) return '';
+  const visited = statusOf(s) === 'visited';
+  return `<button type="button" class="ta-act ta-okc" data-a="seen" data-v="${esc(s.id)}" aria-pressed="${visited}" aria-label="${visited ? '去過了' : '到了'}　${esc(s.name)}">${visited ? actFace('circle-check', '去過了') : actFace('check', '到了')}</button>`;
 }
 
 // 別人的參考：站長(或行程協作者)去過，自己的紀錄另外算

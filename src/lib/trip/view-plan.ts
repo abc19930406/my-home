@@ -3,14 +3,14 @@ import { nearbyHtml } from './day-pick';
 import { between, formatDistance, type LatLng } from './geo';
 import { modeIcon } from './legs';
 import { canPick, pickFloat, pickMarkers } from './map-pick';
-import { isMust } from './mark-actions';
+import { isMust, seenButton } from './mark-actions';
 import { showPlan, type Circle, type PlanLine, type PlanMark } from './map';
 import { notesOf } from './notes';
 import { DAY_COLORS, dateOfDay, dayColor, formatStay, fullDate, shortDate } from './plan';
 import { filterSpots, NO_FILTERS } from './spot-filter';
 import {
   areaOfSpot, canEdit, daysOf, emojiOf, kindName, render, routesBetween, rowsOf, spotInfo, spotsOf,
-  startDateOf, state, statusOf, stopCount, stopOf, todayOf, zonesHere, type Stop,
+  startDateOf, state, statusOf, stopCount, stopDone, stopOf, todayOf, zonesHere, type Stop,
 } from './store';
 import './start-date';
 import './stop-actions';
@@ -140,11 +140,12 @@ function stopHtml(x: DaySpot, i: number, stops: DaySpot[], edit: boolean, book: 
   }
   const time = x.arrival_time ? `<span class="ta-tm">${esc(String(x.arrival_time).slice(0, 5))}</span>` : '';
   const stay = x.stay_minutes ? `<span>停 ${formatStay(x.stay_minutes)}</span>` : '';
+  const s = stop.spot;
   const acts = edit
     ? `<span class="ta-acts"><button type="button" class="ta-grip" data-grip="${esc(x.id)}" aria-label="拖曳排序 ${esc(stop.name)}，或用上下鍵移動">${icon('grip-vertical')}</button><button type="button" data-a="stop-menu" data-v="${esc(x.id)}" aria-label="${esc(stop.name)} 的選項">${icon('dots-vertical')}</button></span>`
-    : '';
-  const s = stop.spot;
-  const head = `<li class="ta-stop${x.is_done ? ' ta-done' : ''}" data-id="${esc(x.id)}"><div class="ta-row${s ? '' : ' ta-zrow'}"><span class="ta-no">${x.is_done ? icon('check') : i + 1}</span>`;
+    : s ? seenButton(s) : ''; // 不能編輯行程的朋友在這裡記自己的
+  const done = stopDone(x);
+  const head = `<li class="ta-stop${done ? ' ta-done' : ''}" data-id="${esc(x.id)}"><div class="ta-row${s ? '' : ' ta-zrow'}"><span class="ta-no">${done ? icon('check') : i + 1}</span>`;
   if (!s) {
     const facts = zoneFacts(book.spots(stop.id));
     return `${head}
@@ -222,7 +223,7 @@ function renderMap(mapui: HTMLElement, days: TripDay[], day: TripDay | null) {
         color,
         label: String(i + 1),
         dot: !day,
-        done: !!day && !!x.is_done,
+        done: !!day && stopDone(x),
       });
     });
     lines.push({ color, points: path });
