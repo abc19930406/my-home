@@ -254,6 +254,72 @@
 - **位置不離開瀏覽器**：按下才要求定位，座標只放在記憶體變數，離開商圈頁就清掉；不寫入資料庫、離線快取、網址、記錄。「帶我去」的 Google 地圖連結只帶目的地。地圖畫藍點但不移動視野，不會因為定位去載入使用者附近的圖磚(使用者自己按「我的位置」除外，和原本相同)
 - 朋友的去過寫 `spot_marks.visited_at`，由 `can_mark_spot` 把關，只有本人與站長讀得到；不會改到 `spots.status`
 
+### 朋友自己的行程(2026-12-25,`FRIEND_TRIP_SPEC.md` 第 1 階段)
+
+- **執行前核對**(2026-12-25，使用者執行 4.1 查詢，3 趟行程、491 個景點)：沒有產生欄位；主鍵都是 `uuid`；`trips.name` 沒有唯一限制；`trips.country_id` 是 RESTRICT，刪國家不會連帶刪行程；`trips`、`spots` 等表的寫入只有 `is_admin()`(限 `trips`、`trip_schedule`)或 `can_edit_trip()`
+- **不符一項**：`can_edit_trip_file` 直接放行 `is_admin()`，站長會讀得到、刪得掉朋友的附件。4.2 第 8 段一起修正(使用者同意)。`trip_files` 的 Storage 政策全部經由這兩個函式，不用改
+- **順便修正**：`is_friend()` 用 `ilike` 比對，信箱裡的 `_`、`%` 是萬用字元，相似的信箱會被當成朋友(可讀 `friends` 短文、標想買)。4.2 第 9 段改成完全相同(使用者同意)
+- **SQL 尚未執行**。執行後在這裡補結果
+- 執行前的原始定義(回復時用；回復會刪掉所有朋友的行程，執行前要先問使用者)：
+
+```sql
+create or replace function public.can_edit_trip(p_trip_id uuid)
+returns boolean language sql security definer set search_path to 'public'
+as $function$
+  select
+    public.is_admin()
+    or exists (
+      select 1 from public.trip_collaborators
+      where trip_id = p_trip_id
+        and lower(user_email) = lower(auth.jwt() ->> 'email')
+        and can_edit_itinerary
+    );
+$function$;
+
+create or replace function public.can_mark_spot(p_spot_id uuid)
+returns boolean language sql stable security definer set search_path to 'public'
+as $function$
+  select public.is_admin() or exists (
+    select 1
+    from spots s
+    left join trips t on t.id = s.trip_id
+    where s.id = p_spot_id
+      and (not s.is_private or public.can_edit_trip(s.trip_id))
+      and (
+        public.is_friend()
+        or exists (
+          select 1 from trip_collaborators c
+          where c.trip_id = s.trip_id
+            and lower(c.user_email) = lower(auth.jwt() ->> 'email')
+        )
+        or exists (
+          select 1 from country_collaborators cc
+          where cc.country_id = t.country_id
+            and lower(cc.user_email) = lower(auth.jwt() ->> 'email')
+        )
+      )
+  );
+$function$;
+
+create or replace function public.can_edit_trip_file(p_path text)
+returns boolean language sql stable security definer set search_path to ''
+as $function$
+  select public.is_admin() or exists (
+    select 1 from public.trips t
+    where t.id::text = split_part(p_path, '/', 1) and public.can_edit_trip(t.id)
+  );
+$function$;
+
+create or replace function public.is_friend()
+returns boolean language sql security definer set search_path to 'public'
+as $function$
+  select exists (
+    select 1 from public.allowed_users
+    where email ilike (auth.jwt() ->> 'email')
+  );
+$function$;
+```
+
 ---
 
 ## 二、Code-level 已確認的風險(不需等 RLS 結果即可定性的部分)

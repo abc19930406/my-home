@@ -126,6 +126,8 @@
 6. 刪商圈的確認畫面寫明「朋友的行程排了這一區也會移出」。
 7. 離線快取記下帳號，換了帳號或沒登入時不顯示朋友的行程。站長看到的分享行程不存。
 8. 「還沒打開過的站長給的行程先開」留到第 2 階段，和複製一起做。
+9. 4.1 核對時發現 `can_edit_trip_file` 直接放行 `is_admin()`，站長會讀得到朋友的附件。4.2 第 8 段一起修正：行程還在時只看 `can_edit_trip`，行程已刪才由站長清理。
+10. `is_friend()` 原本用 `ilike` 比對，信箱裡的 `_` 會被當成任意字。4.2 第 9 段改成完全相同（不分大小寫）。
 
 ---
 
@@ -454,6 +456,38 @@ as $$
   );
 $$;
 
+-- 8. 注意事項的附件：跟著行程的編輯權，站長讀不到朋友的；行程已經刪掉的才由站長清理
+create or replace function public.can_edit_trip_file(p_path text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when exists (select 1 from public.trips t where t.id::text = split_part(p_path, '/', 1)) then
+      exists (
+        select 1 from public.trips t
+        where t.id::text = split_part(p_path, '/', 1) and public.can_edit_trip(t.id)
+      )
+    else public.is_admin()
+  end;
+$$;
+
+-- 9. 朋友名單：信箱要完全相同(不分大小寫)，底線不再被當成任意字
+create or replace function public.is_friend()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.allowed_users
+    where lower(email) = lower(auth.jwt() ->> 'email')
+  );
+$$;
+
 commit;
 ```
 
@@ -533,6 +567,14 @@ begin
     update spots set name = name where id = v_host_spot;
     get diagnostics m = row_count;
     r := r || '朋友改不了站長的行程和景點：' || case when n + m = 0 then '正常' else '失敗' end || chr(10);
+    r := r || '朋友讀寫得到自己的附件，碰不到站長的：'
+      || case when public.can_edit_trip_file(v_trip || '/a.pdf') is true
+               and public.can_edit_trip_file(v_host || '/a.pdf') is not true then '正常' else '失敗' end || chr(10);
+    perform set_config('request.jwt.claims', replace(v_a, 'test-a@', 'TEST-A@'), true);
+    n := case when public.is_friend() then 1 else 0 end;
+    perform set_config('request.jwt.claims', replace(v_a, 'test-a@', 'test_a@'), true);
+    m := case when public.is_friend() then 1 else 0 end;
+    r := r || '朋友名單不分大小寫、底線不會誤認：' || case when n = 1 and m = 0 then '正常' else '失敗' end || chr(10);
 
     -- 站長，還沒分享
     perform set_config('request.jwt.claims', v_admin, true);
@@ -547,6 +589,17 @@ begin
     exception when others then r := r || '擋下站長加景點到朋友的行程：正常' || chr(10);
     end;
 
+    update trips set name = name where id = v_host;
+    get diagnostics n = row_count;
+    update spots set name = name where id = v_host_spot;
+    get diagnostics m = row_count;
+    insert into trip_days (trip_id, day_number) values (v_host, 99);
+    insert into trip_schedule (trip_id, start_date) values (v_host, current_date)
+      on conflict (trip_id) do update set start_date = excluded.start_date;
+    r := r || '站長照樣能改自己的行程、天數、景點、出發日、附件：'
+      || case when n + m = 2 and public.can_edit_trip_file(v_host || '/a.pdf') is true
+               and public.can_edit_trip_file(gen_random_uuid() || '/a.pdf') is true then '正常' else '失敗' end || chr(10);
+
     -- 朋友分享給站長看
     perform set_config('request.jwt.claims', v_a, true);
     update trips set share_with_host = true where id = v_trip;
@@ -556,7 +609,8 @@ begin
     r := r || '分享後站長看得到行程、天數、安排、景點：' || case when n = 4 then '正常' else '失敗' end || chr(10);
     n := (select count(*) from spots where id = v_room) + (select count(*) from trip_schedule where trip_id = v_trip)
        + (select count(*) from trip_notes where trip_id = v_trip) + (select count(*) from spot_marks where spot_id = v_spot);
-    r := r || '分享後站長仍看不到住宿、出發日、注意事項、必去：' || case when n = 0 then '正常' else '失敗' end || chr(10);
+    r := r || '分享後站長仍看不到住宿、出發日、注意事項、必去、附件：' || case when n = 0
+      and public.can_read_trip_file(v_trip || '/a.pdf') is not true then '正常' else '失敗' end || chr(10);
     update trips set name = '改掉' where id = v_trip;
     get diagnostics n = row_count;
     update spots set name = '改掉' where id = v_spot;
@@ -590,6 +644,16 @@ begin
       r := r || '擋下沒被邀請的人開行程：失敗' || chr(10);
     exception when others then r := r || '擋下沒被邀請的人開行程：正常' || chr(10);
     end;
+
+    -- 他變成站長這趟的協作者
+    execute 'reset role';
+    insert into trip_collaborators (trip_id, user_email, can_edit_itinerary) values (v_host, 'nobody@example.test', true);
+    execute 'set local role authenticated';
+    update spots set name = name where id = v_host_spot;
+    get diagnostics n = row_count;
+    update trip_schedule set start_date = start_date where trip_id = v_host;
+    get diagnostics m = row_count;
+    r := r || '協作者照樣能改站長的景點、不能改出發日：' || case when n = 1 and m = 0 then '正常' else '失敗' end || chr(10);
 
     -- 沒登入
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
@@ -888,7 +952,8 @@ drop trigger if exists trips_guard on public.trips;
 drop trigger if exists spots_owner_guard on public.spots;
 drop function if exists public.trips_guard();
 drop function if exists public.spots_owner_guard();
--- 這裡貼回 4.1 查到的 can_edit_trip 與 can_mark_spot 原始定義
+-- 這裡貼回 SECURITY_AUDIT.md「朋友自己的行程」存的 can_edit_trip、can_mark_spot、can_edit_trip_file 原始定義
+-- (is_friend 的修正不用退回)
 alter table public.spots drop column host_pick, drop column copied_from, drop column copy_batch, drop column copied_at;
 alter table public.trips drop column owner_email, drop column share_with_host, drop column copied_from, drop column copy_batch, drop column copied_at;
 commit;
